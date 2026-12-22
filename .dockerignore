@@ -1,0 +1,14 @@
+.git
+.env
+.env.*
+.pnxd_token
+.bitploy
+data
+*.sqlite*
+nitrorush
+node_modules
+web/node_modules
+web/dist/*
+!web/dist/.keep
+tools
+docs

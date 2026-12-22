@@ -1,0 +1,11 @@
+.env
+.pnxd_token
+node_modules/
+web/dist/*
+!web/dist/.keep
+data/
+*.sqlite*
+/nitrorush
+.bitploy
+tools/shot/*.png
+__pycache__/

@@ -1,0 +1,210 @@
+# Need for Slop — design and contract
+
+A cel-shaded street-racing game for the Polynux hub (`docs/polynux-guide.md`, binding). The full arcade street-racing
+loop without the free roam: pick an event on the map of **Solara Bay**, race AI or friends by day or by night with the
+police on your tail, earn cash, tune and restyle your car, buy better cars, unlock harder events. Completing it
+(high-end car, fully upgraded) takes 30-60 wins. This is an original game: own name, cars, city, art and UI. Never
+copy names, cars, liveries, maps or screens of an existing game.
+
+The first version was rejected by the user: "looks like slop, feels like slop", "really low mvp", "I expect better
+visuals, better effects, everything better looking, high tier game", "a whole new UI, way cleaner, but feel like an
+actual fun game", "less neon, more race game". Everything in the client may be removed, refactored or rebuilt.
+Judge your work against a commercial stylised racer, by looking at screenshots and by driving it, not by a feature
+checklist.
+
+## Art direction
+
+**A sun-drenched, graphic, cel-shaded racing world.** Think of a well-made animated film about street racing: big clean
+shapes, confident colour, crisp shadows, few but well-placed details.
+
+- **Slight cel shading.** Two-tone direct light (lit / shadow, one crisp terminator, tiny soft edge) on top of a strong
+  coloured ambient. Shadows are a hue shift (cool blue-violet by day), never black or grey mud. Cast shadows are crisp
+  and matter: buildings, trees, poles and cars throw long graphic shadows on the road.
+- **Ink lines, restrained.** Thin dark tinted silhouette lines, strongest on cars and near props, fading out with
+  distance. No line noise on flat surfaces or foliage.
+- **Flat, painted colour.** Clean colour areas with a gradient or a few painted strokes. No noise textures, no
+  photographic textures, no blurry canvas text, nothing that reads as "default material".
+- **A normal, believable city** (user: "GTA like", "I really dislike neon city"): offices, apartments, shops with
+  awnings, houses, warehouses, sidewalks, trees, parked cars, traffic lights, billboards. Neon is a rare accent.
+- **Every track has its own palette and time of day**, and must be recognisable from one screenshot. Day events look
+  sunny, golden or overcast; the same tracks at night have warm street lamps, lit windows, headlights and police lights.
+- **Bloom only for real light sources** (sun glint, brake lights, nitro, police bar). No glow on UI, no chromatic
+  fringing, no permanent vignette, no fog soup. Daytime is bright and readable to the horizon.
+- **Speed is the main effect**: FOV, camera lag, road texture and roadside rhythm, wind streaks, exhaust pops, tyre
+  smoke as stylised cartoon puffs with volume and shadow side (never plain white discs), dust, sparks, debris.
+- **Cars are the heroes**: clean, correct proportions, big wheels, tight panel gaps, glass you can see into, a crisp
+  highlight band that slides over the paint.
+
+UI identity: **the game fills the screen, the interface floats on it.** Every screen is a real 3D scene edge to edge (map
+model, workshop, showroom, start grid), with a few compact dark see-through blocks (`#111419` at 90%) and strong white
+condensed type (Archivo). What you have selected inverts to warm white `#f6f3ec` with a vermilion line; vermilion `#ff4b1f`
+is the one thing to do on a screen; yellow `#ffc929` is money and rewards only; green is what an upgrade adds. Screens are
+places: you walk in, pick one of a few big choices, the camera goes there and only that set of tiles is shown; Back walks out
+again. Figures keep their real units (km/h, seconds, g). Real cars are the art. Buttons and purchases feel physical (kick,
+sparks, sound). No glow, no halftone, no hazard stripes, no skewed boxes, no purple gradients. Tokens live in
+`web/src/styles/tokens.css`.
+
+## Stack and layout
+
+- **Server**: Go stdlib `net/http`, SQLite (pure Go), WebSockets (`github.com/coder/websocket`). One process. Serves the
+  built client embedded from `web/dist`. OWNER: lead.
+- **Client**: `web/` Vite + TypeScript + three.js 0.170 (bundled, no CDN, no UI framework). Package manager: **bun**.
+- **Assets**: made by us. Blender 5.2 runs headless (`/Applications/Blender.app/Contents/MacOS/Blender -b --python x.py`);
+  the scripts live in `tools/blender/`, their output GLBs in `web/src/assets/models/` and are imported with `?url` so
+  they get hashed names. SVG art lives next to the UI that uses it. Everything the client loads is self-hosted.
+- **Dev**: `go run .` (:8080) and `cd web && bun run dev` (:5173, proxies `/api`, `/ws`), both already running with HMR:
+  don't kill them. `http://localhost:5173/?dev=Alice` signs in as a local player; `race.html` is the engine harness.
+- **Looking at it**: `cd tools/shot && bun shot.mjs <url> <outPrefix> [WxH] [steps]` takes GPU screenshots with scripted
+  input (see the header of the file). Look at every change you make to anything visible.
+- Env: `PNX_HUB_URL`, `PNX_APP_ID`, `PNX_APP_KEY` (secret), `DATA_DIR`, `PORT`, `DEV_LOGIN`, `SESSION_SECRET`, `PUBLIC_URL`.
+- Production: `https://needforslop.avmg.nl` on bitploy; hub app id `nitrorush` (the working title), game slug `need-for-slop`.
+
+### Ownership (nobody edits another owner's files; ask through your report or SendMessage)
+
+| Owner | Files |
+|---|---|
+| lead | `internal/**`, `main.go`, `web/src/shared/types.ts`, `web/src/shared/world.ts`, `web/src/shared/roads.ts`, docs, deploy |
+| look | `web/src/race/look/**` (renderer, post, toon materials, sky, light), `web/src/race/road/**` (road, barriers, terrain, water), `race/world.ts` |
+| scenery | `web/src/race/scenery/**`, `tools/blender/scenery/**`, `web/src/assets/models/scenery/**` |
+| cars | `web/src/race/cars/**` (models, police and parked cars, garage set), `tools/blender/cars/**`, `web/src/assets/models/cars/**` |
+| drive | `web/src/race/{index,session,vehicle,ai,police,camera,input,net,track,props,style}.ts`, `web/src/race/fx/**`, `web/src/race/audio/**`, `race/dev*.ts` |
+| ui | `web/src/main.ts`, `web/src/ui/**`, `web/src/net/**`, `web/src/styles/**`, `web/public/**`, `web/src/race/hud/**` |
+
+Old files directly under `race/` belong to whoever replaces them: move or delete them in that change, leave no dead code,
+and keep `bun run typecheck` green while others work next to you.
+
+### Module contracts
+
+```ts
+// race/look/index.ts
+createPipeline(container, quality): Pipeline            // renderer + post; render(scene, camera, dt), resize(), setSpeedFx(...)
+toonMaterial(opts): THREE.Material                      // the one way to get a lit material: color/map/vertexColors/gloss/emissive/instancing
+applyToon(mat, opts) / outlineMaterial(color, width)    // for materials that need more (car paint)
+// race/world.ts
+buildWorld(scene, renderer, track, { quality, seed, time: 'day'|'night' }): Promise<WorldView>
+  // sky + light + road + terrain + water, then calls scenery
+// race/scenery/index.ts
+buildScenery(ctx: SceneryCtx): Promise<SceneryView>     // ctx: track, index (distance to road), heightAt, theme, time, quality, seed, root
+// race/cars/index.ts
+preloadCars(carIds: string[]): Promise<void>            // GLBs, cached
+buildCar(carId, visual, cosmetics): RaceCarModel        // sync after preload; any catalog id works
+buildPoliceCar(kind: 'patrol'|'interceptor'): RaceCarModel & { setSiren(on: boolean, t: number): void }
+parkedCars(): Promise<ParkedCarSource[]>                // merged low-poly geometry + material for instancing in scenery
+createGarage(renderer, scene): Promise<GarageSet>       // the showroom set for garage and dealership
+// race/index.ts
+preloadRace(setup): Promise<void>; runRace(container, setup, opts): Promise<RaceOutcome>
+```
+
+## The world: one map
+
+`shared/world.ts` is the single source for Solara Bay: coast, height, districts, the road network, city blocks and the
+tracks. **Races run on roads of that network**, so the line on the map is the road you drive. The map screen and the 3D race
+both read it. `shared/roads.ts` turns road nodes into smooth points. The race world only builds a corridor around the
+track, but from the same height, blocks and roads.
+
+```ts
+// shared/world.ts (pure data and functions, no three.js; deterministic)
+WORLD_HALF = 3000                       // x east, z south, meters; three.js y up, north = -z
+LAND: Vec2[]                            // closed coastline polygon; outside it is sea at y = 0
+DISTRICTS: { id, name, kind: 'city'|'port'|'industrial'|'suburb'|'hills'|'canyon'|'mountain'|'coast'|'desert'|'forest'|'airport', label: Vec2, poly: Vec2[] }[]
+ROADS: { id, kind: 'highway'|'avenue'|'street'|'rural'|'mountain'|'dirt', width, points: TrackPoint[] }[]   // smooth, dense, incl. the race roads
+TRACKS: TrackGeo[]                      // points run on the roads; `day: 'morning'|'noon'|'golden'|'sunset'|'overcast'`, `color`, `wetNight`
+heightAt(x, z): number                  // ground height, roads carved in; negative = sea floor
+getLots(): Lot[]                        // building plots of the whole map: { x, z, w, d, rot, h, kind, district }
+lotsNear(x, z, r): Lot[]
+districtAt(x, z): District | null
+```
+
+## Racing
+
+- **Day and night.** Every event can be raced by day (clean) or by night (`nightBonus` cash).
+- **Grid of 8**: solo is you against 7 AI. Multiplayer is up to 6 players, AI fills the rest if the host wants.
+- **Handling**: arcade with weight. Instantly understandable, hard to master. Drift is a tool: tap handbrake or lift and
+  turn, hold the angle with throttle, exit with speed. Grip driving is as fast; drifting fills nitro.
+- **Nitro** fills from drifting, slipstream, near misses, air and takedowns, slowly by itself.
+- **Slipstream** behind another car gives a visible, audible pull.
+- **Police** is an occasional surprise, never a constant: only at night, and only in about 4 of 10 night races (the server
+  rolls `heat` 0-3). You notice a patrol ahead (lights, minimap) and would rather avoid it: keep your distance, take
+  another line, or let a rival draw them. They chase whoever they catch, rivals too, and give up after a short while.
+  Roadblocks always leave a fair gap. Busted only after really standing still next to them for several seconds.
+- **Damage**: zones, engine, four tyres. Scrapes, dents, panels coming loose and flying off, smoke, blown tyres; the car
+  gets slower and harder to drive, but always reaches the finish.
+- **Style**: drift, air, near misses, takedowns, slipstream add up to a style score that pays a small capped bonus.
+- **Track variety**: wide and narrow, dirt and gravel, different barriers, breakable props, jumps, shortcuts. Harbor Loop,
+  the first race, stays small and plain.
+
+## Progression and economy (server owns every number)
+
+- **PR (power rating)** of a car = `basePR + (maxPR - basePR) × weighted upgrade progress`. Upgrade slots:
+  engine, turbo, transmission, tires, suspension, brakes, nitro; levels 0–5 (Stock, Street, Sport, Race, Pro, Elite).
+  Stats (`CarStats`) interpolate stock → max per slot (top speed: engine/turbo/transmission; accel:
+  engine/turbo/transmission; grip & handling: tires/suspension; braking: brakes/tires; nitro: nitro).
+  Upgrade cost scales with the car's price/tier and level.
+- **Cars available now (6)**, fictional names only (no real brands):
+  starter hatch (free, PR ~100→190), 3 low-tier cars (~$8k–20k, PR ~115→255), 1 mid car (~$60k, ~230→380),
+  1 high-end hypercar (~$150k, ~340→500). Plus ~24 **COMING SOON** cars across all tiers (shown as silhouettes in the
+  dealership with name/tier, not buyable).
+- **Tracks available now (7)** in `world.ts` + catalog (`minPR` gates: 100, 100, 140, 190, 250, 320, 400).
+  Six more **COMING SOON** pins at the map edges.
+- **Power level of an event**: the player picks the AI power (`catalog.power`): from the track's `minPR` up to the
+  active car's PR + `aboveOwn` (≈30), in steps of 10. Rewards scale with the chosen power, so every track stays
+  replayable at every stage. Payout per place: `catalog.rewards.places` × base(power). Losing still pays a little:
+  the game is always playable and never stuck. Multiplayer pays `mpBonus` extra.
+- **Balance target**: a player who races at their own PR and wins ~60% of races completes the game (Phantom-class
+  car fully upgraded) in **30–60 wins**; the Go balance test simulates this and asserts the range.
+- Damage is per race only (no repair costs).
+- **Stars (5)**, from server state, never drop: 1 first win · 2 any car PR ≥ 200 · 3 any car PR ≥ 300 ·
+  4 own the high-end car · 5 a fully upgraded high-end car (PR 500) and a win at power ≥ 480. Reported with
+  `PUT /stars` (seq strictly increasing) after the write that earns it, on session start, and retried until confirmed.
+- **Gems** (optional, game fully playable with 0): cash conversion (5 gems → modest cash), double-cash for the next
+  3 races (10 gems), premium cosmetics unlocked per player (chrome/pearl/chameleon finishes, underglow, nitro flame
+  colours; 15–40 gems). Never stars, never PR directly. Spend flow per the guide (idempotency key stored with the
+  pending purchase, grant once per spendId, refund on failure, client posts `wallet` to the hub).
+
+## HTTP API (JSON, session cookie)
+
+All `/api/*` except `/api/session`, `/api/dev/login`, `/api/catalog`, `/api/config` answer 401 without a session.
+Errors: `{ "error": "human readable message" }` with 4xx/5xx.
+
+| Call | Body | Response |
+|---|---|---|
+| `GET /api/config` | | `{ appId, hubUrl, devLogin }` |
+| `POST /api/session` | `{ token }` (launch JWT) | `Me` (sets cookie). Replayed/invalid token → 401 |
+| `POST /api/dev/login` | `{ name }` (only when `DEV_LOGIN=true`) | `Me` (dev player, gems kept locally, hub calls stubbed) |
+| `GET /api/catalog` | | `Catalog` |
+| `GET /api/me` | | `Me` (refreshes `player.gems/title` from the hub at most every 30 s) |
+| `POST /api/garage/select` | `{ carId }` | `Me` |
+| `POST /api/garage/buy` | `{ carId }` | `Me` (400 not enough cash / coming soon / owned) |
+| `POST /api/garage/upgrade` | `{ carId, slot }` | `Me` (buys the next level) |
+| `POST /api/garage/cosmetic` | `{ carId, slot, value }` | `Me` (pays cash once per car+option; gem options need the unlock) |
+| `GET /api/race/quote?track=&power=&time=` | | `Quote` |
+| `POST /api/race/start` | `{ trackId, power, time }` | `RaceSetup` (solo; server picks 7 AI with CSPRNG) |
+| `POST /api/race/finish` | `{ raceId, finished, place, timeMs, bestLapMs, damage, styleScore }` | `RaceReward` (once per raceId; MP uses the server's standings for place) |
+| `POST /api/gems/buy` | `{ offerId, idempotencyKey }` | `{ me: Me, gems: number }` (400 `Not enough gems` passed through) |
+
+## WebSocket `/ws` (session cookie; JSON messages `{ t, ... }`)
+
+Client → server:
+- `ping {c}` → `pong {c, s}` (server epoch ms, for clock offset)
+- `lobby.list` → `lobbies {lobbies: LobbyInfo[]}` (also pushed to everyone whenever any lobby changes)
+- `lobby.create {trackId, power, time, ai}` (`ai` = how many AI may join, the grid never exceeds 8) → `lobby {lobby}`; `lobby.set {trackId?, power?, time?, ai?}` (host, open lobby; everyone gets unready); `lobby.join {lobbyId}`; `lobby.leave`; `lobby.ready {ready}`
+- `lobby.start` (host only, ≥1 player) → everyone in the lobby gets `race.start {setup: RaceSetup}` (each player gets
+  their own `you`/`remotes`; same `raceId`, `seed`, `opponents`, `hostId`, `startAt = now + 5000`). The server creates
+  the race rows so `/api/race/finish` works for each player.
+- In race (server relays to the other lobby members, adding `id` = sender player id):
+  `s {p:[x,y,z], q:[x,y,z,w], v:[x,y,z], st, th, br, n, lap, prog, dmg}` ~15 Hz (own car state);
+  `ai {cars:[{id, p, q, v, st, lap, prog, dmg}]}` (host only; police cars are in here too, with ids `cop-<n>`); `hit {target, imp:[x,y,z]}` (you hit a remote car; the
+  target applies the impulse to itself); `fx {...}` (free-form effects, relayed as-is).
+- `finish {timeMs}` (own car) / `finish {aiId, timeMs}` (host, for AI) → server broadcasts `finished {id, timeMs}`.
+  When all humans finished, or 45 s after the first finisher, or everyone left: `race.results {standings: [{id, name,
+  isAI, timeMs|null, place}]}`, and the lobby returns to `open`.
+- Host leaves mid-race → server picks a new `hostId` and broadcasts `race.host {hostId}`; that client takes over the
+  AI from the last relayed states.
+- Server → client also: `lobby {lobby}` for your current lobby, `error {message}`.
+
+Multiplayer is **local-first**: your car is simulated only on your client (zero input lag); remote cars are rendered
+from relayed states with ~100 ms interpolation + extrapolation; collisions against remote cars push only you and send
+a `hit` so they push themselves. Cheating is accepted (friends only).
+
+
+In multiplayer the host simulates the AI and the police. A busted player just leaves the race as not finished.

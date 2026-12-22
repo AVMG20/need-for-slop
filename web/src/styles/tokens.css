@@ -1,0 +1,54 @@
+/* Need for Slop design tokens. The game fills the screen; the interface is a few dark, see-through blocks on top of it with
+   strong white type. One hot accent for the thing to do, yellow only for money. */
+@import '@fontsource-variable/archivo/wdth.css';
+
+:root {
+  /* surfaces */
+  --black: #14171c;
+  --panel: rgba(17, 20, 25, .9);
+  --solid: #171a20;
+  --tile: rgba(246, 243, 236, .09);
+  --tile-2: rgba(246, 243, 236, .17);
+  --line: rgba(246, 243, 236, .13);
+  /* type and the selected thing */
+  --text: #f6f3ec;
+  --text-2: #ffffff;
+  --dim: #aab0b7;
+  /* accents */
+  --hot: #ff4b1f;
+  --hot-2: #ff7a55;
+  --hot-3: #b32a07;
+  --money: #ffc929;
+  --go: #3ec277;
+  --go-2: #178a4c;
+  --gem: #2f84e8;
+  --night: #33467a;
+  --bad: #ff5a4a;
+  --track: var(--hot);
+
+  /* type: one family, its width axis does the work */
+  --font: 'Archivo Variable', 'Arial Narrow', system-ui, sans-serif;
+  --w-tight: 62%;
+  --w-narrow: 76%;
+  --w-text: 92%;
+
+  /* spacing: 4 px steps at 1440 wide */
+  --s1: .25rem; --s2: .5rem; --s3: .75rem; --s4: 1rem; --s5: 1.5rem; --s6: 2rem; --s7: 3rem; --s8: 4.5rem;
+  --bar: 4rem;
+  --edge: 1.75rem;
+  --r: .375rem;
+  --r2: .75rem;
+
+  /* motion: quick, lands with a little weight */
+  --out: cubic-bezier(.16, .9, .24, 1);
+  --land: cubic-bezier(.2, 1.25, .35, 1);
+  --in: cubic-bezier(.6, 0, .9, .4);
+  --fast: .14s;
+  --mid: .32s;
+  --slow: .6s;
+
+  --shadow: 0 1.25rem 3rem -1rem rgba(0, 0, 0, .55);
+}
+
+/* The whole interface is in rem and scales with the screen, from 1024x640 up to 4K. */
+html { font-size: clamp(12.5px, min(1.111vw, 1.975vh), 44px); }

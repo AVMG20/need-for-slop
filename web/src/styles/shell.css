@@ -1,0 +1,34 @@
+.bar { position: absolute; inset: 0 0 auto; z-index: 20; height: var(--bar); display: flex; align-items: center; gap: 1.5rem; padding: 0 1rem 0 var(--edge); background: linear-gradient(rgba(14, 16, 20, .92), rgba(14, 16, 20, .72)); color: var(--text); }
+.logo { height: 1.875rem; margin-top: .375rem; flex: none; } .logo svg { height: 100%; width: auto; }
+.bar nav { display: flex; height: 100%; margin-left: .5rem; }
+.bar nav button { position: relative; display: flex; align-items: center; gap: .5rem; height: 100%; padding: 0 1.125rem; color: var(--dim); font-stretch: var(--w-narrow); font-weight: 720; font-size: 1.1875rem; transition: color var(--fast), background var(--fast); }
+.bar nav button:hover { color: var(--text); }
+.bar nav button::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: .25rem; background: var(--hot); transform: scaleX(0); transition: transform var(--mid) var(--out); }
+.bar nav button[aria-current] { color: var(--text); }
+.bar nav button[aria-current]::after { transform: none; }
+.wallet { margin-left: auto; display: flex; align-items: center; height: 100%; }
+.wallet .w { display: flex; align-items: center; gap: .4375rem; height: 2.5rem; padding: 0 .875rem; border-radius: var(--r); font-stretch: var(--w-tight); font-weight: 800; font-size: 1.375rem; line-height: 1; }
+.wallet button.w:hover { background: var(--tile-2); }
+.wallet .money { color: var(--money); font-size: 1.625rem; }
+.wallet .gems .ico { color: #6fb0ff; font-size: 1.125rem; }
+.wallet .stars { display: flex; gap: .125rem; } .wallet .stars .ico { font-size: 1rem; color: var(--tile-2); } .wallet .stars .on { color: var(--text); }
+.wallet .set { padding: 0 .625rem; } .wallet .set .ico { font-size: 1.25rem; }
+.boost { margin-right: .5rem; }
+
+.screens { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+.screen { position: absolute; inset: var(--bar) 0 0; }
+.screen > * { pointer-events: auto; }
+
+/* The wipe: an ink board with a hot edge passes over the screen. */
+.wipe { position: absolute; inset: 0 -8rem; z-index: 30; background: var(--black); border: solid var(--hot); border-width: 0 1.25rem; transform: translateX(110%); pointer-events: none; }
+.wipe.cover { transform: none; transition: transform .2s cubic-bezier(.5, 0, .7, .5); }
+.wipe.reveal { transform: translateX(-110%); transition: transform .3s cubic-bezier(.2, .6, .3, 1); }
+#app[data-screen='results'] .bar nav, #app[data-screen='results'] .lobby-chip { display: none; }
+
+/* ------------------------------------------------------------------ star list */
+.star-list { display: grid; gap: .25rem; margin-bottom: 1.25rem; }
+.star-list li { display: flex; gap: .875rem; align-items: center; padding: .625rem .75rem; border-radius: var(--r); }
+.star-list li > .ico { font-size: 1.375rem; color: var(--tile-2); }
+.star-list li div { display: grid; }
+.star-list .done > .ico { color: var(--go); }
+.star-list .next { background: var(--tile); } .star-list .next > .ico { color: var(--hot); }

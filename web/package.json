@@ -1,0 +1,19 @@
+{
+  "name": "nitrorush-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "bun scripts/track-lengths.ts && tsc --noEmit && vite build && bun scripts/compress.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.170.0",
+    "typescript": "5.7",
+    "vite": "6"
+  }
+}
