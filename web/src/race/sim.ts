@@ -58,10 +58,10 @@ export function dimsOf(v: CarVisual): CarDims {
 }
 
 /** Skill is mostly how well a driver uses the engine: the first rivals leave a lot on the table, the last ones nothing. */
-const paceOf = (skill: number) => clamp(0.36 + 0.6 * skill, 0.6, 1)
+const paceOf = (skill: number) => clamp(0.29 + 0.66 * skill, 0.55, 1)
 
 /** How far (m) the front rival is meant to be ahead of the best human, at the start and at the finish. */
-const AHEAD_START = 72, AHEAD_END = 8
+const AHEAD_START = 72, AHEAD_END = 0
 /** How long (s) the field takes to adapt; three times as quick at the end. */
 const SETTLE_TIME = 10
 
@@ -281,7 +281,8 @@ export class RaceSim {
     /**
      * The field stays within reach of the best human. Two parts, both small enough to go unnoticed: every rival eases off
      * a little when far ahead and pushes when far behind, and the whole field slowly settles on the pace of the race
-     * (`settle`), so a careful driver and a quick one both end up fighting for the front.
+     * (`settle`), so a careful driver and a quick one both end up fighting for the front. In the first events the rivals
+     * push a little less than later on, but never let somebody drive away.
      */
     private keepTogether(dt: number) {
         const humans = this.racers.filter(r => !r.spec.isAI && !r.out)
@@ -293,13 +294,13 @@ export class RaceSim {
         // early on the leader is up the road, towards the end it comes within reach
         const done = clamp(lead / this.raceLength, 0, 1), ahead = lerp(AHEAD_START, AHEAD_END, done)
         const front = Math.max(...rivals.map(r => r.veh.raceDist))
-        if (humans.some(r => !r.finished)) this.settle = clamp(this.settle + clamp((front - lead - ahead) / 70, -1, 1) * early * dt * (1 + 2 * done) / SETTLE_TIME, -clamp((skill - 0.56) / 0.08, 0, 1), 1)
+        if (humans.some(r => !r.finished)) this.settle = clamp(this.settle + clamp((front - lead - ahead) / 70, -1, 1) * early * dt * (1 + 2 * done) / SETTLE_TIME, -clamp(0.8 + (skill - 0.56) / 0.08, 0, 1), 1)
         for (const r of rivals) {
             const ai = r.ai!, x = clamp((r.veh.raceDist - lead) / 160, -0.8, 1) * early
             ai.sprint = this.settle < 0.25
-            const ease = 0.32 - 0.08 * ai.skill
-            r.veh.aiPower = Math.min(1.12, paceOf(ai.skill) * (1 - (x > 0 ? ease : 0.07) * x) * (1 - 0.34 * this.settle))
-            ai.pace = Math.min(1.07, (1 - (x > 0 ? 0.075 : 0.03) * x) * (1 - 0.16 * this.settle))
+            const ease = 0.32 - 0.08 * ai.skill, waits = this.settle > 0
+            r.veh.aiPower = Math.min(1.2, paceOf(ai.skill) * (1 - (x > 0 ? ease : 0.07) * x) * (1 - (waits ? 0.42 : 0.34) * this.settle))
+            ai.pace = Math.min(1.25, (1 - (x > 0 ? 0.075 : 0.03) * x) * (1 - (waits ? 0.3 : 0.28) * this.settle))
         }
     }
     /** -1 = the field pushes .. 1 = it waits */
