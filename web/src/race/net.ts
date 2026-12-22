@@ -12,8 +12,8 @@ export interface NetCarState {
     p: [number, number, number]
     q: [number, number, number, number]
     v: [number, number, number]
-    /** yaw rate */
-    w?: number
+    /** yaw rate, and how fast the direction of travel turns */
+    w?: number, tr?: number
     st: number, th: number, br: number, n: number
     lap: number, prog: number, dmg: number
     /** slip of the rear wheels, blown tyres (bits), wrecked, engine damage */
@@ -123,7 +123,7 @@ export class NetPlay {
     /** Where a car is at `now`: its last state driven on along an arc. */
     private predict(c: Track1, now: number, pos: THREE.Vector3, quat: THREE.Quaternion) {
         const dt = clamp((now - c.t) / 1000, 0, MAX_AHEAD), s = c.s, w = s.w ?? 0
-        const a = w * dt / 2, cos = Math.cos(a), sin = Math.sin(a)
+        const a = (s.tr ?? w) * dt / 2, cos = Math.cos(a), sin = Math.sin(a)
         const vx = s.v[0] * cos + s.v[2] * sin, vz = s.v[2] * cos - s.v[0] * sin
         pos.set(s.p[0] + vx * dt, s.p[1] + s.v[1] * dt, s.p[2] + vz * dt)
         quat.set(s.q[0], s.q[1], s.q[2], s.q[3]).premultiply(this.qt.setFromAxisAngle(this.up, w * dt)).normalize()
@@ -181,7 +181,7 @@ export class NetPlay {
         const v = r.veh
         const s: NetCarState = {
             p: [round(v.pos.x), round(v.pos.y), round(v.pos.z)], q: [round(quat.x, 1e4), round(quat.y, 1e4), round(quat.z, 1e4), round(quat.w, 1e4)],
-            v: [round(v.vel.x), round(v.airborne ? v.vy : clamp(v.vy, -20, 20)), round(v.vel.z)], w: round(v.yawRate, 1e3),
+            v: [round(v.vel.x), round(v.airborne ? v.vy : clamp(v.vy, -20, 20)), round(v.vel.z)], w: round(v.yawRate, 1e3), tr: round(v.turnRate, 1e3),
             st: round(r.input.steer), th: round(r.input.throttle), br: round(Math.max(v.gear === -1 ? 0 : r.input.brake, r.input.handbrake ? 1 : 0)), n: v.nitroActive ? 1 : 0,
             lap: r.cop ? 1 : Math.min(this.sim.setup.laps, r.lapsDone + 1), prog: round(v.raceDist, 10), dmg: round(v.overallDamage),
             sl: round(Math.max(v.wheelSlip[2], v.wheelSlip[3]), 20), en: round(v.damage.engine, 20), wr: v.wreckT > 0 ? 1 : 0,

@@ -119,8 +119,11 @@ districtAt(x, z): District | null
 
 - **Day and night.** Every event can be raced by day (clean) or by night (`nightBonus` cash).
 - **Grid of 8**: solo is you against 7 AI. Multiplayer is up to 6 players, AI fills the rest if the host wants.
-- **Handling**: arcade with weight. Instantly understandable, hard to master. Drift is a tool: tap handbrake or lift and
-  turn, hold the angle with throttle, exit with speed. Grip driving is as fast; drifting fills nitro.
+- **Handling**: weight first, a little arcade. One tyre model for grip and slides, no scripted drift state. A handbrake tap
+  eases the car to 15-35 degrees over more than half a second; steering and throttle hold the angle, and it differs per
+  car. Countersteer help keeps it forgiving. No speed boost for drifting: grip driving is as fast, drifting fills nitro.
+- **Chase camera** follows the direction of travel, never the nose or the steering: in a slide the car turns in the
+  picture, the picture stays calm.
 - **Nitro** fills from drifting, slipstream, near misses, air and takedowns, slowly by itself.
 - **Slipstream** behind another car gives a visible, audible pull.
 - **Police** is an occasional surprise, never a constant: only at night, and only in about 4 of 10 night races (the server

@@ -258,7 +258,6 @@ export class RaceAudio {
     }
     blowOff() { if (this.mine && ENGINES[this.mine.type].turbo > 0.1) { const k = ENGINES[this.mine.type].turbo; this.breath(5200, 1700, 1.6, 0.13 * k, 0.012, 0.34); this.breath(2600, 1200, 3, 0.07 * k, 0.05, 0.24) } }
     nitroStart(at: P3, mine: boolean) { const g = mine ? 1 : this.place(at).near * 0.6; if (g < 0.05) return; this.breath(320, 3600, 1, 0.34 * g, 0.05, 0.5, at); if (mine) this.note('sine', 86, 38, 0.5, 0.01, 0.4) }
-    exitBoost(k: number) { this.breath(500, 2600, 0.8, 0.16 * k, 0.05, 0.35) }
     whoosh(at: P3) { this.breath(1900, 480, 0.8, 0.42, 0.05, 0.28, at) }
     overtake() { this.note('triangle', 660, 660, 0.05, 0.005, 0.09); this.note('triangle', 990, 990, 0.06, 0.005, 0.14, 0.08) }
     finalLap() { for (let i = 0; i < 3; i++) this.note('triangle', 784, 784, 0.09, 0.005, 0.12, i * 0.13) }

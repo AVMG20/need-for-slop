@@ -33,14 +33,14 @@ for (const c of await cars()) for (const stage of [0, 0.5, 1]) {
     }, 5)
     row.drift = f1(tIn * 1000, 0) + 'ms'; row.angle = `${f1(min, 0)}-${f1(max, 0)}`; row.vHold = f1(v.kmh, 0)
     const vIn = v.kmh
-    const tOut = drive(v, track, () => ({ steer: 0, throttle: 1 }), (_, v) => v.driftDir === 0 && Math.abs(v.slipAngle) < 0.05, 4)
+    const tOut = drive(v, track, () => ({ steer: 0, throttle: 1 }), (_, v) => !v.drifting && Math.abs(v.slipAngle) < 0.05, 4)
     row.exit = f1(tOut * 1000, 0) + 'ms'
     drive(v, track, () => ({ throttle: 1 }), () => false, 1)
     row['+1s'] = f1(v.kmh - vIn, 0)
     // which triggers work
     const trig = (name: string, inp: (t: number) => any, kmh = 90) => {
         const v = fresh(c, stage, track, kmh)
-        const t = drive(v, track, inp, (_, v) => v.driftDir !== 0 && v.drifting, 1.8)
+        const t = drive(v, track, inp, (_, v) => v.drifting, 1.8)
         return Number.isFinite(t) ? name : ''
     }
     row.starts = [trig('lift', t => ({ steer: 1, throttle: t < 0.6 ? 1 : 0 })), trig('brake', t => ({ steer: 1, throttle: t < 0.6 ? 1 : 0, brake: t < 0.6 ? 0 : t < 0.9 ? 1 : 0 })), trig('power', () => ({ steer: 1, throttle: 1 }), 30), trig('GRIPSLIP!', () => ({ steer: 1, throttle: 1 }), 110)].filter(Boolean).join(' ')

@@ -1,11 +1,12 @@
 // Arcade car dynamics with weight. One rigid body on the ground plane, integrated at 120 Hz.
 //
-// Two ways of cornering, blended by `driftAmt`:
-//  - grip: the tyres turn the velocity to where the nose points, up to the lateral limit. Ask for more and it runs wide.
-//  - drift: a slide controller holds a slip angle. Steering into the turn opens the angle and tightens the line,
-//    letting go closes it, throttle keeps it alive. It starts from a handbrake tap, a lift or a brake dab mid-corner,
-//    or too much power on a rear-driven car.
-// Collisions only change velocity and yaw rate, so both controllers recover from them by themselves.
+// Two axles with tyres that peak and then let go gently, a front and a rear, so grip, understeer and slides are one
+// thing seen at different angles. Weight moves with acceleration, driven and braked wheels have less left for the side,
+// a pulled handbrake drags the rear along sideways. Steering sets the slip of the front tyres relative to where the car
+// is going, which means the wheels countersteer by themselves and the player steers on top of that. Three light helps
+// keep it playable: damping of the slide (strong while gripping, weak while sliding), less front bite the wider the
+// angle gets, and a soft push back before it goes round. "Drifting" is only a label for score, smoke and sound.
+// Collisions only change velocity and yaw rate; the tyres sort out the rest.
 // Height and pitch follow the track, with free flight over crests and ramp lips.
 //
 // Conventions: yaw psi, forward = (-sin psi, 0, -cos psi), right = (cos psi, 0, -sin psi); yaw rate > 0 turns left.
@@ -45,7 +46,7 @@ export type VehicleEvent =
     | { type: 'tyreBlown', wheel: number }
     | { type: 'nitroStart' }
     | { type: 'driftStart' }
-    | { type: 'driftEnd', time: number, boost: number }
+    | { type: 'driftEnd', time: number }
     | { type: 'takeoff', speed: number }
     | { type: 'land', speed: number, airTime: number }
     | { type: 'fell' }
@@ -53,6 +54,11 @@ export type VehicleEvent =
 /** Torque curve shape over normalized rpm (0..1). */
 function torqueCurve(x: number) { return 0.58 + 1.05 * x - 0.72 * x * x }
 const TC_POWER_MAX = (() => { let m = 0; for (let x = 0; x <= 1.0001; x += 0.01) m = Math.max(m, torqueCurve(x) * x); return m })()
+
+/** Side force of a tyre (share of its peak) at slip `x` (1 = the angle where it peaks). `fall` 1.2 .. 1.6: how much it loses beyond. */
+function tyre(x: number, fall: number) { return Math.sin(fall * Math.atan(x * Math.tan(Math.PI / 2 / fall))) }
+/** What is left for the side when a tyre already uses `long` of its grip for driving or braking. */
+function side(long: number) { return Math.sqrt(1 - Math.min(0.88, long * long)) }
 
 const GEARS = 6
 
@@ -72,12 +78,15 @@ export class CarTuning {
     readonly driveF: number         // share of drive force on the front axle
     readonly downforce: number      // fraction of grip added at 70 m/s
     readonly turnRadius: number     // m, tightest turn when crawling
-    readonly yawTau: number         // s, how quickly the nose answers
-    readonly yawAccel: number       // rad/s^2 the nose can swing with
-    readonly settle: number         // s, how long the body takes to follow the nose
-    readonly driftMax: number       // rad, widest angle when steering into a slide
-    readonly driftGrip: number      // share of the lateral limit that is left while sliding
-    readonly driftDelay: number     // s of lift or brake before the rear lets go
+    readonly inertia: number        // yaw inertia against that of its wheelbase; agile and tail-happy cars swing easier
+    readonly bite: number           // s until the front tyres have taken up a new steering angle
+    readonly slipF: number          // rad of slip where the front tyres peak
+    readonly slipR: number
+    readonly fallR: number          // how much the rear loses once it slides
+    readonly reserve: number        // side grip of the rear against the front: the margin before it steps out
+    readonly shiftR: number         // how much weight on and off the rear changes its grip
+    readonly lift: number           // share of rear grip that goes for a moment when lifting in a corner
+    readonly wide: number           // rad, where the helps start to hold a slide back
     readonly nitroA: number         // m/s^2
     readonly vTop: number
 
@@ -91,12 +100,16 @@ export class CarTuning {
         this.driveF = stats.drive === 'fwd' ? 1 : stats.drive === 'awd' ? 0.4 : 0
         this.downforce = 0.06 + 0.3 * clamp((stats.topSpeed - 160) / 220, 0, 1)
         this.turnRadius = 6.4 - 1.6 * h
-        this.yawTau = clamp(0.215 - 0.155 * h, 0.06, 0.2)
-        this.yawAccel = 5.5 + 11 * h
-        this.settle = 0.2 - 0.09 * h
-        this.driftMax = 0.52 + 0.36 * d
-        this.driftGrip = 0.9 + 0.08 * d
-        this.driftDelay = 0.3 - 0.24 * d
+        const fwd = stats.drive === 'fwd', awd = stats.drive === 'awd'
+        this.inertia = (1.3 - 0.35 * h - 0.28 * d) * Math.sqrt(Math.max(1, stats.grip))
+        this.bite = 0.095 - 0.07 * h
+        this.slipF = 0.125 - 0.03 * h
+        this.slipR = 0.115 - 0.02 * h
+        this.fallR = 1.42 + 0.24 * d
+        this.reserve = 1.2 - 0.1 * d + (fwd ? 0.04 : awd ? 0.03 : 0)
+        this.lift = 0.2 + 0.3 * d + (fwd ? 0.1 : 0)
+        this.shiftR = 0.3 + 0.25 * d
+        this.wide = 0.44 + 0.27 * d - (fwd ? 0.04 : awd ? 0.05 : 0)
         this.redline = stats.topSpeed > 300 ? 8800 : stats.topSpeed > 230 ? 7800 : 7000
         const accel = stats.accel
         this.shiftTime = clamp(0.05 + 0.028 * accel, 0.08, 0.26)
@@ -198,18 +211,19 @@ export class Vehicle {
     ay = 0                             // filtered car-frame accel (right)
     speed = 0
     slipAngle = 0
+    /** how fast the direction of travel turns (rad/s, + = left); differs from yawRate in a slide */
+    turnRate = 0
     /** how much of the lateral limit is in use, 0..1+ */
     latUse = 0
+    /** the rear is clearly sliding (a label for score, smoke and sound; the physics does not look at it) */
     drifting = false
-    driftDir = 0                       // +1 sliding in a left turn, -1 in a right turn
     driftTime = 0
-    private driftAmt = 0
-    private driftAngle = 0             // rad, the angle the controller aims for
-    private driftSettle = 0            // s without steering into it
-    private liftT = 0                  // s of no throttle (or brake) while cornering hard
-    private corneringT = 0
-    private spinUpT = 0
-    private exitBoost = 0
+    /** 0..1, how far past their peak the rear tyres are */
+    slide = 0
+    private lock = 0                   // steering as the front tyres feel it, + = left
+    private poise = 0                  // throttle, remembered: the weight moves when it is taken away
+    private offWall = 0                // rad/s of help while nose-first against a barrier
+    private hb = 0                     // handbrake: bites quickly, lets go gradually
     wheelSpin = [0, 0, 0, 0]           // rotation angle
     wheelSlip = [0, 0, 0, 0]           // 0..1 for smoke, skid marks and squeal
     wallScrape = 0                     // 0..1, decays
@@ -254,8 +268,8 @@ export class Vehicle {
     /** AI pace scaling, 1 = neutral. */
     aiGrip = 1
     aiPower = 1
-    /** The drift triggers from lifting and braking; off for AI, which drifts on purpose only. */
-    autoDrift = true
+    /** AI drivers keep a foot on the safe side: more reserve at the rear, so it only slides when they pull the handbrake. */
+    careful = false
     frozen = true                      // before GO
     private lastImpact = 0
     private lastBlow = 0
@@ -284,7 +298,7 @@ export class Vehicle {
         this.nitroActive = false
         this.aiPower = this.aiGrip = 1
         this.boost = this.throttle = this.brake = 0
-        this.wreckT = this.unsettled = this.exitBoost = this.draft = 0
+        this.wreckT = this.unsettled = this.draft = 0
         this.events.length = 0
         this.frozen = true
     }
@@ -313,7 +327,7 @@ export class Vehicle {
         this.steer = 0
         this.shiftTimer = 0
         this.drifting = false
-        this.driftDir = this.driftTime = this.driftAmt = 0
+        this.driftTime = this.slide = this.hb = this.lock = this.poise = this.offWall = 0
         this.wrongWayTime = 0
         this.speed = this.slipAngle = this.latUse = 0
         this.wheelSlip.fill(0)
@@ -411,88 +425,89 @@ export class Vehicle {
         const spinUp = clamp(push - 1, 0, 1)
         driveA = clamp(driveA, -traction, traction) + nitroA
         const brakeA = Math.min(brakeAmt * tn.brakeA * grip, longMax)
-        // tyres that brake or push hard have less left for turning
-        const longUse = clamp((brakeA + Math.max(0, driveA) * 0.45) / longMax, 0, 1)
-        const latCap = latMax * Math.sqrt(1 - 0.42 * longUse * longUse)
-
-        this.updateDrift(input, s, u, speed, beta, push, latMax, dt)
+        this.hb += ((input.handbrake && !reversing ? 1 : 0) - this.hb) * Math.min(1, dt * (input.handbrake ? 14 : 5.5))
 
         let aF: number, aR: number      // acceleration in the car frame: forward, right
-        let yawTarget: number, yawTau = tn.yawTau, yawAccel = tn.yawAccel
+        let aYaw: number                // yaw acceleration, + = left
         if (this.airborne) {
             // a quiet helping hand: the flight bends along with the road
             const t = this.path >= 0 ? track.branches[this.path].track : track
             aF = nitroA * 0.5; aR = -0.6 * speed * u * t.curv[Math.max(0, this.path >= 0 ? this.bproj.idx : this.proj.idx)]
             // the nose drifts back to where the car is flying, so it lands straight
-            yawTarget = -beta * 2.2 + s * AIR_YAW
-            yawAccel = 4
+            aYaw = clamp((-beta * 2.2 + s * AIR_YAW - this.yawRate) / 0.12, -4, 4)
+            this.slide = 0
+        } else if (wrecked) {
+            // sliding metal: constant friction against the motion, the spin dies slowly
+            const f = speed > 0.1 ? Math.min(7.5, speed / dt) / speed : 0
+            aF = -f * u; aR = -f * w
+            aYaw = clamp(-this.yawRate * 8, -2.5, 2.5)
         } else {
-            // ---- grip -----------------------------------------------------------------------------------
-            const va = Math.max(Math.abs(u), 0.1)
-            // full lock asks for as much as the tyres give; when crawling, the steering geometry is the limit
-            const wGeo = va / tn.turnRadius
-            const understeer = 1 - 0.07 * tn.driveF * this.throttle * clamp(speed / 20, 0, 1)
-            const wGrip = latCap * understeer / va
-            const wMax = wGeo * wGrip / Math.cbrt(wGeo ** 3 + wGrip ** 3)
-            let gYaw = s * wMax * (u < 0 ? -1 : 1)
-            // a car that got pushed out of line swings its nose back to where it is going
-            const loose = Math.abs(beta) - 0.1
-            if (loose > 0 && speed > 4) gYaw -= Math.sign(beta) * Math.min(loose, 0.9) * 3.2
-            const pull = this.steeringPull()
-            gYaw += pull * wMax
-            const wDes = u * (0.03 + 0.05 * tn.stats.driftiness) * clamp(this.yawRate * u / (latMax + 0.01), -1, 1)
-            const gR = clamp(-u * this.yawRate + (wDes - w) / tn.settle, -latCap, latCap)
-            this.latUse += (Math.abs(gR) / latMax - this.latUse) * Math.min(1, dt * 12)
-            // cornering at the limit costs speed
-            const scrub = 0.075 * G * clamp(Math.abs(gR) / latMax, 0, 1) ** 3 * clamp(speed / 12, 0, 1)
-            const hbA = this.handbrake && !reversing ? longMax * 0.42 : 0
-            const dir = u > 0.25 ? 1 : u < -0.25 ? -1 : 0
-            let gF = driveA - dir * (brakeA + hbA + scrub)
-            if (dir === 0 && brakeAmt > 0.1 && !reversing) gF = -u * 10
+            // ---- the two axles, forces in m/s^2 -------------------------------------------------------------
+            const va = Math.max(Math.abs(u), 2), r = this.yawRate
+            const slipRear = Math.atan2(w + this.b * r, va)          // + = the rear slides to the right (left turn)
+            const headF = -Math.atan2(w - this.a * r, va)            // where the front axle is going, + = left
+            // weight: off the rear when slowing down, onto it when pulling
+            const shift = clamp(this.ax / G, -1.2, 0.5)
+            const stop = brakeA / longMax
+            const rearDrive = Math.max(0, driveA) * (1 - tn.driveF), frontDrive = Math.max(0, driveA) * tn.driveF
+            const keep = side(stop * 0.65)
+            const capF = latMax / 2 * keep * (1 - 0.12 * shift) * side(frontDrive / longMax * 0.8)
+            this.poise += (this.throttle - this.poise) * Math.min(1, dt / (this.throttle > this.poise ? 0.15 : 0.7))
+            const lifted = clamp(this.poise - this.throttle, 0, 1) * tn.lift * (this.careful ? 0.25 : 1)
+            const reserve = (tn.reserve + (this.careful ? 0.12 : 0)) * (1 - lifted)
+            const capR = latMax / 2 * reserve * keep * (1 + tn.shiftR * shift) * side(rearDrive / longMax * (1 + 0.55 * tn.stats.driftiness + 0.5 * this.slide))
+            // loose ground: everything happens at larger angles
+            const soft = 1 + 0.7 * this.loose
+            const peakF = tn.slipF * soft, peakR = tn.slipR * soft
+            // ---- front: full lock asks for exactly the best angle; steering further into a wide slide does less and less
+            const wideness = clamp((Math.abs(beta) - 0.08) / tn.wide, 0, 1.3)
+            const bite = this.lock * beta > 0 ? 1 - 0.48 * wideness : 1
+            this.lock += (s - this.lock) * Math.min(1, dt / tn.bite)
+            const lock = Math.atan(2 * this.a / tn.turnRadius)
+            const follow = 1 - 0.03 * clamp(Math.abs(beta) / 0.25, 0, 1)
+            const wheel = clamp((this.lock + this.steeringPull()) * peakF * bite + headF * follow, -0.85, 0.85)
+            const angle = speed < 9 ? clamp(wheel, -lock, lock) : wheel
+            const Ff = capF * tyre((angle - headF) / peakF, 1.25)
+            // ---- rear: rolling tyre, or a locked one that simply drags against the way it slides
+            const x = Math.abs(slipRear) / peakR
+            const rolling = capR * tyre(slipRear / peakR, tn.fallR), locked = capR * 0.82 * Math.sin(slipRear)
+            const Fr = lerp(rolling, locked, this.hb)
+            const drag = this.hb * latMax / 2 * 0.6 * Math.cos(slipRear) * clamp(u, -1, 1)
+            // once loose it stays loose for a moment, so a slide swings through instead of clicking into place
+            const past = Math.max(clamp((x - 1) / 1.5, 0, 1), this.hb * clamp(x, 0, 1))
+            this.slide += (past - this.slide) * Math.min(1, dt * (past > this.slide ? 12 : 2.6))
+            this.wheelAngle = angle
 
-            // ---- drift ----------------------------------------------------------------------------------
-            const k = this.driftAmt
-            if (k > 0.001) {
-                const d = this.driftDir
-                const into = s * d
-                const bd = beta * d
-                // the line follows the steering: into the turn tightens, letting go runs wide
-                const hold = clamp(0.6 + 0.42 * into, 0.12, 1.02)
-                const aPerp = d * latMax * tn.driftGrip * hold
-                const sinB = Math.sin(clamp(bd, 0, 1.2)), cosB = Math.cos(clamp(bd, -1.2, 1.2))
-                let aAlong = driveA * cosB - 0.4 * G * sinB - brakeA * 0.75 - (this.handbrake ? longMax * 0.4 : 0)
-                // on the throttle a slide keeps its speed, that is the whole point
-                if (this.throttle > 0.3 && !this.handbrake && brakeAmt < 0.1) aAlong = Math.max(aAlong, -1.3 + 1.1 * this.throttle)
-                // path frame -> car frame (velocity direction is `beta` to the right of the nose)
-                const cb = Math.cos(beta), sb = Math.sin(beta)
-                // perpendicular-left of the velocity, in car frame: (f, r) = (sin b, -cos b)
-                const dF = aAlong * cb + aPerp * sb
-                const dR = aAlong * sb - aPerp * cb
-                const dYaw = aPerp / Math.max(speed, 6) + d * (this.driftAngle - bd) * (4.2 + 2.4 * tn.stats.handling)
-                aF = lerp(gF, dF, k); aR = lerp(gR, dR, k)
-                yawTarget = lerp(gYaw, dYaw, k)
-                yawTau = lerp(yawTau, 0.07, k); yawAccel = lerp(yawAccel, 17, k)
-            } else { aF = gF; aR = gR; yawTarget = gYaw }
-            if (wrecked) {
-                // sliding metal: constant friction against the motion, the spin dies slowly
-                const f = Math.min(7.5, speed / dt)
-                aF = speed > 0.1 ? -f * u / speed : 0
-                aR = speed > 0.1 ? -f * w / speed : 0
-                yawTarget = this.yawRate * 0.2; yawAccel = 2.5
-            }
-            if (this.exitBoost > 0) { this.exitBoost -= dt; aF += 2.6 * this.throttle }
+            const dir = u > 0.25 ? 1 : u < -0.25 ? -1 : 0
+            aF = driveA * (1 - tn.driveF + tn.driveF * Math.cos(angle)) - Ff * Math.sin(angle) - dir * brakeA - drag
+            aR = -(Ff * Math.cos(angle) + Fr) - tn.driveF * driveA * Math.sin(angle)
+            if (dir === 0 && brakeAmt > 0.1 && !reversing) aF = -u * 10
+            this.latUse += (Math.abs(Ff + Fr) / latMax - this.latUse) * Math.min(1, dt * 12)
+            // ---- yaw: the two axles pull against each other; the helps on top
+            const box = this.a * this.b * 1.05 * tn.inertia
+            aYaw = (this.a * (Ff * Math.cos(angle) + tn.driveF * driveA * Math.sin(angle)) - this.b * Fr) / box
+            const calm = lerp(9.5, 2.5, this.slide)
+            aYaw -= calm * (r + aR / va * Math.sign(u || 1))
+            // the last meters of a slide end in a stop, not in a whirl
+            aYaw -= r * 3.5 * clamp(1 - speed / 13, 0, 1) * this.slide
+            const over = Math.abs(beta) - tn.wide
+            if (over > 0 && u > 0) aYaw -= Math.sign(beta) * over * 20 * (1 - 0.85 * this.hb)
+            // a slide on the throttle scrubs a bit less than it really would: slower than a clean line, but never a punishment
+            const back = 0.3 * this.throttle * this.slide * Math.abs(Fr * Math.sin(beta)) * (1 - this.hb)
+            if (u > 0) { aF += back * Math.cos(beta); aR += back * Math.sin(beta) }
             // hills, rolling resistance
             aF -= G * slope
             aF -= (tn.roll + SURF_ROLL[this.surface] * this.loose) * G * clamp(u, -1, 1)
         }
+        this.labelDrift(beta, u, dt)
+        this.turnRate += ((speed > 3 ? (aF * w - aR * u) / (speed * speed) : this.yawRate) - this.turnRate) * Math.min(1, dt * 10)
         const flat = this.damage.tyres.reduce((n, t) => n + (t <= 0 ? 1 : 0), 0)
         const dragK = tn.drag / m * (1 - 0.34 * this.draft) * (1 + 0.12 * this.damage.front + 0.1 * flat)
         aF -= dragK * speed * u; aR -= dragK * speed * w
         aF += this.draft * 0.35
 
         // ---- integrate ---------------------------------------------------------------------------------
-        const dy = clamp((yawTarget - this.yawRate) * Math.min(1, dt / yawTau), -yawAccel * dt, yawAccel * dt)
-        this.yawRate = clamp(this.yawRate + dy, -3.4, 3.4)
+        this.yawRate = clamp(this.yawRate + aYaw * dt, -3.4, 3.4)
         let nu = u + aF * dt, nw = w + aR * dt
         if (!this.airborne) {
             if (u > 0 && nu < 0 && !reversing) nu = 0      // brakes stop the car, they don't reverse it
@@ -506,7 +521,9 @@ export class Vehicle {
         }
         this.vel.x = nu * fx + nw * rx
         this.vel.z = nu * fz + nw * rz
-        this.yaw = wrapAngle(this.yaw + this.yawRate * dt)
+        // still working itself off a wall
+        this.offWall *= speed < 9 ? 1 - Math.min(1, dt * 6) : 0
+        this.yaw = wrapAngle(this.yaw + (this.yawRate + this.offWall) * dt)
         this.pos.x += this.vel.x * dt
         this.pos.z += this.vel.z * dt
         this.ax += (clamp((nu - u) / dt, -25, 25) - this.ax) * Math.min(1, dt * 9)
@@ -627,73 +644,26 @@ export class Vehicle {
         return tn.nitroA * clamp(1.7 - 1.45 * u / (tn.vTop * 1.18), 0.12, 1) * (0.75 + 0.25 * this.powerFactor)
     }
 
-    private updateDrift(input: CarInput, s: number, u: number, speed: number, beta: number, push: number, latMax: number, dt: number) {
-        const tn = this.tune, d = tn.stats.driftiness
-        const steering = Math.abs(s)
-        if (this.driftDir === 0) {
-            const cornering = steering > 0.7 && Math.abs(this.yawRate * u) > latMax * 0.6 && u > 14
-            this.corneringT = cornering ? this.corneringT + dt : 0
-            const easing = input.throttle < 0.15 || input.brake > 0.35
-            // the lift has to come while already cornering; braking first and turning in after it stays on the grip side
-            this.liftT = cornering && easing && (this.liftT > 0 || this.corneringT > 0.16) ? this.liftT + dt * (input.brake > 0.35 ? 1.5 : 1) : 0
-            this.spinUpT = tn.driveF === 0 && push > 0.98 - 0.35 * d && steering > 0.85 && speed > 5 ? this.spinUpT + dt : 0
-            let dir = 0
-            if (input.handbrake && steering > 0.2 && u > 9) dir = Math.sign(s)
-            else if (this.autoDrift && (this.liftT > tn.driftDelay || this.spinUpT > 0.45)) dir = Math.sign(s)
-            else if (Math.abs(beta) > 0.3 && u > 10 && this.wreckT <= 0 && steering > 0.3 && Math.sign(beta) === Math.sign(s)) dir = Math.sign(beta)
-            if (dir !== 0 && !this.airborne) {
-                this.driftDir = dir
-                this.driftTime = 0
-                this.driftSettle = 0
-                this.driftAngle = Math.max(0.12, beta * dir)
-                this.liftT = this.spinUpT = 0
-            }
-        }
-        const dir = this.driftDir
-        if (dir !== 0) {
+    /** Names a slide for score, smoke and sound, and pays nitro for it. */
+    private labelDrift(beta: number, u: number, dt: number) {
+        const angle = Math.abs(beta)
+        const on = !this.airborne && this.wreckT <= 0 && u > 7 && (this.drifting ? angle > 0.1 : angle > 0.17 && this.slide > 0.15)
+        if (on) {
             this.driftTime += dt
-            const into = s * dir
-            const alive = input.throttle > 0.2 || input.handbrake || (input.brake > 0.3 && this.driftTime < 0.7)
-            // steering into it opens the slide, neutral lets it settle and close, countersteer snaps it shut
-            const fast = 1 / (1 + (speed / 95) ** 2)
-            const wide = (0.3 + (tn.driftMax - 0.3) * clamp(into, 0, 1) + (input.handbrake ? 0.14 : 0)) * (0.35 + 0.65 * fast)
-            this.driftSettle = into > 0.25 || input.handbrake ? 0 : this.driftSettle + dt
-            let target = wide
-            if (into < -0.2) target = 0
-            else if (this.driftSettle > 0.12) target = wide * clamp(1 - (this.driftSettle - 0.12) / 0.55, 0, 1)
-            if (!alive) target *= 0.35
-            const rate = target > this.driftAngle ? 1.15 + 0.7 * d + (input.handbrake ? 0.7 : 0) : into < -0.2 ? 2.6 : 1.5
-            this.driftAngle += clamp(target - this.driftAngle, -rate * dt, rate * dt)
-            const bd = beta * dir
-            const done = this.driftTime > 0.3 && ((bd < 0.09 && this.driftAngle < 0.12) || (this.driftSettle > 0.75 && bd < 0.2))
-            if (done || speed < 7 || u < 0 || this.airborne || this.wreckT > 0) this.endDrift(!this.airborne && done && input.throttle > 0.5)
+            this.nitro = Math.min(1, this.nitro + dt * 0.12 * clamp(angle / 0.36, 0.3, 1) * clamp(this.speed / 25, 0.3, 1.2))
         }
-        this.driftAmt = clamp(this.driftAmt + dt * (this.driftDir ? 1 / 0.1 : -1 / 0.22), 0, 1)
-        const was = this.drifting
-        this.drifting = this.driftDir !== 0 && Math.abs(beta) > 0.13 && !this.airborne
-        if (this.drifting) this.nitro = Math.min(1, this.nitro + dt * 0.12 * clamp(Math.abs(beta) / 0.45, 0.3, 1) * clamp(speed / 25, 0.3, 1.2))
-        if (this.drifting && !was && this.driftTime < 1) this.events.push({ type: 'driftStart' })
+        if (on && !this.drifting) this.events.push({ type: 'driftStart' })
+        if (!on && this.drifting) { this.events.push({ type: 'driftEnd', time: this.driftTime }); this.driftTime = 0 }
+        this.drifting = on
     }
 
-    /** The slide is over; a good one shoots you out of the corner. */
-    private endDrift(clean: boolean) {
-        const time = this.driftTime
-        const boost = clean && time > 0.8 ? clamp(time / 2.6, 0.3, 1) : 0
-        this.exitBoost = boost * 0.8
-        this.events.push({ type: 'driftEnd', time, boost })
-        this.driftDir = 0
-        this.driftTime = 0
-        this.corneringT = 0
-    }
-
+    private wheelAngle = 0             // front wheels (rad, + = left)
     /** What the wheels show: steering angle, rotation, and slip for smoke, marks and squeal. */
     private wheelShow(s: number, u: number, beta: number, spinUp: number, brakeAmt: number, longMax: number, dt: number) {
         const speed = this.speed
-        const lock = 0.52 / (1 + (speed / 26) ** 1.5)
-        const angle = this.driftDir ? clamp(-beta * 0.9 + s * 0.16, -0.6, 0.6) : s * Math.max(lock, 0.07)
-        this.steer += (angle - this.steer) * Math.min(1, dt * 16)
+        this.steer += (clamp(this.airborne ? s * 0.2 : this.wheelAngle * 1.15, -0.62, 0.62) - this.steer) * Math.min(1, dt * 18)
         const fast = clamp(speed / 10, 0, 1)
-        const slide = this.driftAmt * clamp(Math.abs(beta) / 0.3, 0, 1)
+        const slide = this.slide * clamp(Math.abs(beta) / 0.26, 0, 1)
         const limit = clamp((this.latUse - 0.94) / 0.3, 0, 0.3) * fast
         const abs = brakeAmt * this.tune.brakeA > longMax * 0.9 ? 0.32 * fast : 0
         const knocked = clamp((Math.abs(beta) - 0.15) / 0.3, 0, 1) * fast
@@ -775,19 +745,20 @@ export class Vehicle {
             this.vel.z += nz * (hit + out) - tz * Math.sign(vt) * loss
         }
         // straighten along the wall in the direction of travel
-        const along = speed < 4 ? tx * track.tx[i] + tz * track.tz[i] : vt
-        const wallYaw = Math.atan2(-tx * (Math.sign(along) || 1), -tz * (Math.sign(along) || 1))
+        const along = speed < 6 ? tx * track.tx[i] + tz * track.tz[i] : vt
+        const way = Math.sign(along) || 1, wx = tx * way, wz = tz * way
+        // along the wall, and a touch off it so the car peels away instead of rubbing on
+        const wallYaw = Math.atan2(-wx, -wz) + (nx * wz - nz * wx > 0 ? 0.06 : -0.06)
         const err = wrapAngle(wallYaw - this.yaw)
         const press = clamp(-vnC / 4, 0, 1)
-        if (speed < 4 && this.throttle > 0.3 && Math.abs(err) > 0.25) {
-            // stopped nose first and still on the throttle: the car works itself round, nobody has to find reverse
-            this.yaw = wrapAngle(this.yaw + Math.sign(err) * 1.8 * STEP)
+        if (speed < 9 && this.throttle > 0.3) {
+            // slow, nose in the wall and still on the throttle: the car works itself round, nobody has to find reverse
+            this.offWall = clamp(err * 5, -2, 2)
         } else if (Math.abs(err) < 1.25) {
             // only ever rotate the nose away from the wall, never against somebody steering off it
             const want = err * 6
             if (Math.sign(want) !== Math.sign(this.yawRate) || Math.abs(want) > Math.abs(this.yawRate)) this.yawRate += (want - this.yawRate) * (0.12 + 0.5 * press)
         } else this.yawRate = clamp(this.yawRate * 0.4 + Math.sign(err) * hit * 0.13, -2.4, 2.4)
-        if (hit > 7 && this.driftDir) this.endDrift(false)
         if (hit > 4) this.unsettled = Math.max(this.unsettled, clamp(hit / 22, 0, 0.7))
         this.wallScrape = Math.max(this.wallScrape, clamp(Math.abs(vt) / 28, 0, 1) * clamp(hit * 0.5 + 0.35, 0, 1))
         this.scrapeSide = side
@@ -847,7 +818,6 @@ export class Vehicle {
     wreck(seconds: number) {
         this.wreckT = seconds
         this.nitroActive = false
-        if (this.driftDir) this.endDrift(false)
         const spin = Math.sign(this.yawRate) || (Math.random() < 0.5 ? -1 : 1)
         this.yawRate = clamp(this.yawRate + spin * (1.6 + Math.random()), -3.2, 3.2)
     }

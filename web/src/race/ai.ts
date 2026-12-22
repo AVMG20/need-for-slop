@@ -151,6 +151,7 @@ export class AIDriver {
     private cap = Infinity
     private stuck = 0
     private reverse = 0
+    private backedOut = -99
     private mistake: 'late' | 'wide' | 'lift' | null = null
     private mistakeT = 0
     private nextMistake: number
@@ -168,7 +169,7 @@ export class AIDriver {
         const s = this.skill = clamp(skill, 0, 1)
         const r = this.rand = rng(seed)
         this.char = { nerve: clamp(r() * 0.8 + s * 0.25, 0, 1), calm: clamp(r() * 0.55 + s * 0.5, 0, 1), show: r(), temper: r() }
-        const corner = 0.62 + 0.25 * s + 0.02 * this.char.nerve, brake = 0.6 + 0.32 * s + 0.05 * this.char.nerve
+        const corner = 0.53 + 0.32 * s + 0.02 * this.char.nerve, brake = 0.6 + 0.32 * s + 0.05 * this.char.nerve
         this.profile = speedProfile(track, this.line.curv, car, corner, brake)
         this.offLine = speedProfile(track, track.curv, car, corner, brake)
         for (const b of track.branches) {
@@ -181,7 +182,7 @@ export class AIDriver {
         this.phase = r() * 100
         this.launch = 0.05 + (1 - s) * 0.5 * r()
         this.laneNow = this.lane = car.pathLat
-        car.autoDrift = false
+        car.careful = true
     }
 
     /** Somebody hit it: careful for a moment, and maybe not forgiving. */
@@ -347,12 +348,20 @@ export class AIDriver {
             if (this.reverse <= 0) this.stuck = 0
             return input
         }
-        this.stuck = speed < 2 ? this.stuck + dt : Math.max(0, this.stuck - dt * 2)
+        // rubbing against something at a crawl is stuck as well
+        const rubbing = speed < 5 && car.wallScrape > 0
+        this.stuck = speed < 2 || rubbing ? this.stuck + dt : Math.max(0, this.stuck - dt * (speed < 5 ? 0.3 : 2))
         if (this.stuck > 1 && this.stuck < 4.5) {
             const tr2 = car.path >= 0 ? t.branches[car.path].track : t
             const i = car.path >= 0 ? car.bproj.idx : car.proj.idx
             const along = car.forwardX * tr2.tx[i] + car.forwardZ * tr2.tz[i]
-            if (along < 0.75) { this.reverse = 0.9 + this.rand() * 0.5; this.stuck = 2; return input }
+            if (along < 0.75 || rubbing) {
+                // backing out did not help the last time: let the marshals put it back on the road
+                if (this.t - this.backedOut < 9) { this.resetRequested = true; this.stuck = 0; return input }
+                this.backedOut = this.t
+                this.reverse = 0.9 + this.rand() * 0.5; this.stuck = 2
+                return input
+            }
         }
         if (this.stuck > 4.5 || car.wrongWayTime > 2.5) { this.resetRequested = true; this.stuck = 0 }
 
@@ -399,15 +408,14 @@ export class AIDriver {
         if (this.mistake === 'late') vT *= 1.12 - 0.05 * s
         if (this.shaken > 0) vT = Math.min(vT, Math.max(8, speed * 0.99))
         vT = Math.min(vT, this.cap)
-        if (car.driftDir !== 0 && speed > 7) {
-            // sliding: the steering sets the line, aim along the way it moves
+        if (car.drifting && speed > 7) {
+            // sliding: aim along the way it moves, steer against the angle, and lift when it gets wide or too quick
             const vr = (-dx * car.vel.z + dz * car.vel.x) / speed
-            const want = -2 * vr / d2 * u * u * car.driftDir
-            const into = (want / (car.latLimit(speed) * car.tune.driftGrip * car.groundGrip) - 0.6) / 0.42
-            input.steer = -clamp(into, -0.6, 1) * car.driftDir
-            // a slide is for the corner, not for the road after it
-            input.throttle = u > vT + 1.5 ? 0 : 1
-            if (u > vT + 4) input.brake = clamp((u - vT) * 0.12, 0.2, 1)
+            const want = -2 * vr / d2 * u * u / (car.latLimit(speed) * car.groundGrip)
+            const wide = Math.sign(car.slipAngle) * Math.max(0, Math.abs(car.slipAngle) - 0.2)
+            input.steer = -clamp(want - wide * 2.2, -1, 1)
+            input.throttle = u > vT + 1.5 ? 0 : Math.abs(car.slipAngle) > 0.55 ? 0.4 : 0.85
+            if (u > vT + 4) input.brake = clamp((u - vT) * 0.1, 0.15, 0.8)
             return input
         }
         const err = vT - u

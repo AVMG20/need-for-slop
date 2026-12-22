@@ -1,7 +1,7 @@
-// The race cameras. Chasing is a damped rig: it trails the direction the car moves in (so a slide shows the car's side),
-// leans into the corner that comes, drops back under power and gets pushed around by hits and landings. Shake is noise,
-// scaled by the square of how bad it is, and never touches the horizon much. Cinematic shots for the grid, takedowns
-// and the finish live here too.
+// The race cameras. Chasing means looking where the car is going, not where it points: the picture follows the direction
+// of travel through a slow, critically damped filter, so in a slide the car turns in the frame and the world stays put.
+// A gentle turn into the corner builds up from how much the path bends, never from the nose or the steering. Shake is
+// noise, scaled by the square of how bad it is. Cinematic shots for the grid, takedowns and the finish live here too.
 import * as THREE from 'three'
 import { clamp, lerp, type Projection, type Track, wrapAngle } from './track'
 
@@ -12,8 +12,7 @@ export interface CamTarget {
     pos: THREE.Vector3        // car on the ground (render-interpolated)
     quat: THREE.Quaternion    // with road pitch and roll
     yaw: number
-    slip: number              // slip angle, + = moving to the right of the nose
-    yawRate: number
+    travel: number            // heading of the velocity
     speed: number             // m/s
     vTop: number
     ax: number                // forward acceleration (m/s^2)
@@ -24,6 +23,9 @@ export interface CamTarget {
     height: number
     halfL: number
 }
+
+/** How far the view leans into a corner: seconds of bend it looks ahead, and the most it turns (rad). */
+const LOOK_IN = 0.24, MAX_LOOK = 0.19
 
 const RIG: Record<'chase' | 'near', { dist: number, up: number, look: number, fov: number }> = {
     chase: { dist: 5.6, up: 1.72, look: 1.02, fov: 58 },
@@ -42,9 +44,13 @@ export class RaceCamera {
     mode: CamMode = 'chase'
     private yaw = 0
     private yawV = 0
+    /** how fast the path turns (rad/s), smoothed twice so it builds and fades like a head turning */
+    private bend = 0
+    private bendV = 0
+    private lastTravel = 0
     private dist = 6
     private y = 0
-    private lean = 0
+    private nose = 0
     private roll = 0
     private fov = 60
     private punch = 0
@@ -77,24 +83,22 @@ export class RaceCamera {
         const fast = clamp(t.speed / Math.max(38, t.vTop), 0, 1.25)
         this.t += dt
         this.springs(dt)
+        this.follow(dt, t)
         const cam = this.cam
         let base: number
         if (this.mode === 'chase' || this.mode === 'near' || lookBack) {
             const rig = RIG[this.mode === 'near' ? 'near' : 'chase']
-            // trail the way it goes, not the way it points: in a slide you see its flank
-            const slide = t.speed > 4 ? clamp(t.slip, -0.95, 0.95) * (t.airborne ? 0.3 : 0.62) : 0
-            const goal = wrapAngle(t.yaw - slide)
-            if (this.fresh) { this.yaw = goal; this.yawV = 0; this.dist = rig.dist; this.lean = this.roll = 0 }
-            // critically damped spring, stiffer at speed
-            const w = 7.5 + 3.5 * fast
-            this.yawV += (wrapAngle(goal - this.yaw) * w * w - 2 * w * (this.yawV - t.yawRate * 0.55)) * dt
+            const goal = wrapAngle(this.path + clamp(this.bend * LOOK_IN, -MAX_LOOK, MAX_LOOK))
+            if (this.fresh) { this.yaw = goal; this.yawV = 0; this.dist = rig.dist; this.roll = 0 }
+            const w = 5.2 + 1.2 * fast
+            // the bend pulls the filter along, so a long corner does not leave the view behind
+            this.yawV += (wrapAngle(goal - this.yaw) * w * w - 2 * w * (this.yawV - this.bend * 0.6)) * dt
+            this.yawV = clamp(this.yawV, -1.5, 1.5)
             this.yaw = wrapAngle(this.yaw + this.yawV * dt)
             const ease = (r: number) => 1 - Math.exp(-dt * r)
-            const dist = rig.dist + 0.75 * fast + clamp(t.ax, -9, 9) * 0.045 + t.nitro * 0.55
-            this.dist += (dist - this.dist) * ease(5)
-            // look into the corner: aim ahead, let the car sit off center
-            this.lean += (clamp(t.yawRate * 0.17, -0.16, 0.16) - this.lean) * ease(4)
-            this.roll += (clamp(-t.yawRate * t.speed * 0.00115, -0.035, 0.035) - this.roll) * ease(5)
+            const dist = rig.dist + 0.75 * fast + clamp(t.ax, -9, 9) * 0.03 + t.nitro * 0.55
+            this.dist += (dist - this.dist) * ease(2.5)
+            this.roll += (clamp(-this.bend * t.speed * 0.0011, -0.025, 0.025) - this.roll) * ease(3)
             const yaw = lookBack ? t.yaw + Math.PI : this.yaw
             const bx = Math.sin(yaw), bz = Math.cos(yaw)
             // height follows softly: over a crest the car lifts out of the frame a bit and drops back in
@@ -105,8 +109,8 @@ export class RaceCamera {
             this.want.set(t.pos.x + bx * this.dist, this.y + up, t.pos.z + bz * this.dist)
             this.keepInside(this.want)
             cam.position.copy(this.want).add(this.kick)
-            const ahead = 5 + 5 * fast, ly = yaw + (lookBack ? 0 : this.lean)
-            this.look.set(t.pos.x - Math.sin(ly) * ahead, this.y + rig.look + t.height * 0.12 + (t.airborne ? 0.15 : 0), t.pos.z - Math.cos(ly) * ahead)
+            const ahead = 5 + 5 * fast
+            this.look.set(t.pos.x - Math.sin(yaw) * ahead, this.y + rig.look + t.height * 0.12 + (t.airborne ? 0.15 : 0), t.pos.z - Math.cos(yaw) * ahead)
             if (this.glanceT > 0) {
                 this.glanceT -= dt
                 this.look.lerp(this.glanceAt, 0.35 * clamp(this.glanceT * 2, 0, 1))
@@ -122,8 +126,9 @@ export class RaceCamera {
             const at = this.want.set(0, hood ? t.height * 0.8 : 0.52, hood ? -t.halfL * 0.62 : -t.halfL - 0.12).applyQuaternion(t.quat).add(t.pos)
             cam.position.copy(at).addScaledVector(this.kick, 0.35)
             this.e.setFromQuaternion(this.q.copy(t.quat), 'YXZ')
-            this.lean += (clamp(t.yawRate * 0.12, -0.1, 0.1) - this.lean) * (1 - Math.exp(-dt * 6))
-            cam.quaternion.setFromEuler(this.e.set(this.e.x * 0.7 - (hood ? 0.05 : 0.015), this.e.y + this.lean, this.e.z * 0.7, 'YXZ'))
+            // bolted to the car, but the eyes drift a little towards where it slides
+            this.nose += (clamp(wrapAngle(this.path - t.yaw) * 0.35, -0.22, 0.22) - this.nose) * (1 - Math.exp(-dt * 4))
+            cam.quaternion.setFromEuler(this.e.set(this.e.x * 0.7 - (hood ? 0.05 : 0.015), this.e.y + this.nose, this.e.z * 0.7, 'YXZ'))
             base = hood ? 68 : 72
             this.fresh = true
         }
@@ -133,6 +138,19 @@ export class RaceCamera {
         cam.fov = this.fov
         cam.updateProjectionMatrix()
         this.applyShake(fast, t)
+    }
+
+    /** Direction of travel (the nose when nearly standing still) and how fast it turns. */
+    private path = 0
+    private follow(dt: number, t: CamTarget) {
+        const rolling = clamp((t.speed - 2) / 5, 0, 1)
+        this.path = wrapAngle(t.yaw + wrapAngle(t.travel - t.yaw) * (Math.abs(wrapAngle(t.travel - t.yaw)) > 2.2 && t.speed < 14 ? 0 : rolling))
+        if (this.fresh) { this.bend = this.bendV = 0; this.lastTravel = this.path }
+        const rate = dt > 0 ? clamp(wrapAngle(this.path - this.lastTravel) / dt, -1.2, 1.2) : 0
+        this.lastTravel = this.path
+        const w = 4
+        this.bendV += ((rate - this.bend) * w * w - 2 * w * this.bendV) * dt
+        this.bend += this.bendV * dt
     }
 
     private springs(dt: number) {

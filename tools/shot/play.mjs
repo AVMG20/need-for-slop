@@ -10,6 +10,8 @@ const browser = await puppeteer.launch({
 async function open(name) {
     const context = await browser.createBrowserContext(), page = await context.newPage()
     await page.setViewport({ width: 1280, height: 720 })
+    page.on('framenavigated', f => console.log(name, 'opened', f.url()))
+    page.on('error', e => console.log(name, 'crashed:', e.message))
     page.on('pageerror', e => console.log(name, 'pageerror:', e.message))
     page.on('console', m => { if (m.type() === 'error') console.log(name, 'console:', m.text().slice(0, 300)) })
     page.on('response', async r => { if (r.url().includes('/api/race/')) console.log(name, r.status(), new URL(r.url()).pathname, (await r.text().catch(() => '')).slice(0, 260)) })
@@ -29,7 +31,7 @@ async function open(name) {
     return { page, name, click, shot: k => page.screenshot({ path: `${out}-${name}-${k}.png` }), text: () => page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 500)) }
 }
 async function finish(p) {
-    for (let i = 0; i < 100; i++) { await sleep(3000); if (/continue|next race|race again|back to/i.test(await p.text()) && !/km\/h/i.test(await p.text())) return true }
+    for (let i = 0; i < 100; i++) { await sleep(3000); if (/next race|earned/i.test(await p.text())) return true }
     return false
 }
 try {

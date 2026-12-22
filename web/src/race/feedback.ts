@@ -111,9 +111,6 @@ export class Feedback {
                 if (me) { this.camera.zoom(6); this.camera.shake(0.22); this.input.rumble(0.5, 0.7, 180) }
                 break
             case 'driftStart': if (me) this.input.rumble(0.15, 0.4, 120); break
-            case 'driftEnd':
-                if (me && e.boost > 0.35) { this.camera.zoom(3 + 3 * e.boost); view.flame.bang(1); this.audio.exitBoost(e.boost) }
-                break
             case 'takeoff':
                 // only a real jump: a crest that lets the car float for a moment is not worth a pause
                 if (me && v.vy > 3.2 && v.speed > 22 && this.sim.time - this.lastScream > 4) { this.lastScream = this.sim.time; this.juice.slowmo(0.55, 0.55) }

@@ -41,15 +41,15 @@ for (const t of cat.tracks.filter(t => !t.comingSoon && (!only || t.id === only)
                 const p = track.pointAt(v.mainS + look + u * T, lat), dx = p.x - v.pos.x - v.vel.x * T, dz = p.z - v.pos.z - v.vel.z * T
                 const err = Math.atan2(-dx * vz + dz * vx, dx * vx + dz * vz)          // + = target is to the right of where we go
                 const bend = track.maxCurvAhead(v.mainS + 4, 10 + u * u / 26), safe = Math.sqrt(v.tune.latG * 0.86 / Math.max(bend, 1e-4))
-                if (Math.abs(err) > (v.driftDir ? 0.03 : 0.045 + 0.02 * Math.random())) want.add(err > 0 ? 'KeyD' : 'KeyA')
+                if (Math.abs(err) > (v.drifting ? 0.03 : 0.045 + 0.02 * Math.random())) want.add(err > 0 ? 'KeyD' : 'KeyA')
                 if (u > safe + 3) want.add('KeyS'); else if (u < safe + 1) want.add('KeyW')
-                if (hb <= 0 && !v.driftDir && Math.abs(track.curvatureAt(v.mainS + 6)) > 1 / 60 && u > 16 && u < safe + 4 && Math.abs(err) > 0.12) hb = 4
+                if (!process.env.NODRIFT && hb <= 0 && !v.drifting && Math.abs(track.curvatureAt(v.mainS + 6)) > 1 / 60 && u > 16 && u < safe + 4 && Math.abs(err) > 0.12) hb = 4
                 if (hb-- > 0) { want.add('Space'); want.add('KeyW') }
                 if (v.nitro > (wasNitro ? 0.03 : 0.5) && track.maxCurvAhead(v.mainS, 70 + u) < 0.006 && u > 12) { want.add('ShiftLeft'); wasNitro = true } else wasNitro = false
                 queue.push([sim.time + 0.18, want]); void i
             }
             while (queue.length && queue[0][0] <= sim.time) press(queue.shift()![1])
-            const inp = im.read(1 / 60, v.kmh, v.driftDir !== 0).car
+            const inp = im.read(1 / 60, v.kmh, v.slide).car
             sim.step(inp); sim.step(inp); frame++
             for (const e of sim.events) if (e.type === 'car' && e.racer === sim.player) {
                 if (e.e.type === 'impact' && e.e.wall) { a.hits++; if (e.e.speed > 7) a.hard++ }
@@ -59,9 +59,9 @@ for (const t of cat.tracks.filter(t => !t.comingSoon && (!only || t.id === only)
             sim.events.length = 0
         }
         const place = sim.ranking().indexOf(sim.player) + 1
-        a.place += place; a.win += place === 1 ? 1 : 0; a.pod += place <= 3 ? 1 : 0; a.style += sim.style.result(v).score; a.s += sim.raceMs / 1000; a.dmg += v.overallDamage
+        a.gap += place === 1 ? v.raceDist - Math.max(...sim.racers.filter(r => r !== sim.player).map(r => r.veh.raceDist)) : 0; a.place += place; a.win += place === 1 ? 1 : 0; a.pod += place <= 3 ? 1 : 0; a.style += sim.style.result(v).score; a.s += sim.raceMs / 1000; a.dmg += v.overallDamage
     }
     const m = (x: number, d = 1) => f1(x / seeds, d)
-    rows.push({ track: t.id, power, time: m(a.s), wins: `${a.win}/${seeds}`, podium: `${a.pod}/${seeds}`, place: m(a.place), 'wall touches': m(a.hits), 'hard hits': m(a.hard), drifts: m(a.drift), nitro: m(a.n2o), damage: m(a.dmg * 100, 0) + '%', style: m(a.style, 0) })
+    rows.push({ track: t.id, power, time: m(a.s), wins: `${a.win}/${seeds}`, podium: `${a.pod}/${seeds}`, place: m(a.place), 'lead (m)': f1(a.gap / Math.max(1, a.win), 0), 'wall touches': m(a.hits), 'hard hits': m(a.hard), drifts: m(a.drift), nitro: m(a.n2o), damage: m(a.dmg * 100, 0) + '%', style: m(a.style, 0) })
 }
 console.table(rows)

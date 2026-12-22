@@ -94,7 +94,7 @@ export class RaceSession {
         this.pipe = createPipeline(this.wrap, opts.quality)
         this.camera = new RaceCamera(this.aspect(), this.track)
         const pv = this.sim.player.veh
-        this.target = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), yaw: 0, slip: 0, yawRate: 0, speed: 0, vTop: pv.tune.vTop, ax: 0, nitro: 0, draft: 0, airborne: false, rough: 0, height: 1.3, halfL: pv.halfL }
+        this.target = { pos: new THREE.Vector3(), quat: new THREE.Quaternion(), yaw: 0, travel: 0, speed: 0, vTop: pv.tune.vTop, ax: 0, nitro: 0, draft: 0, airborne: false, rough: 0, height: 1.3, halfL: pv.halfL }
         if (mp) {
             this.net = new NetPlay(opts.socket!, opts.playerId, this.sim, {
                 onFinished: (id, ms) => { const r = this.sim.racers.find(x => x.spec.id === id); if (r && r.kind === 'remote' && !r.finished) { r.finished = true; r.finishMs = ms } this.showFinish() },
@@ -301,7 +301,7 @@ export class RaceSession {
     private frame(real: number) {
         const t0 = performance.now()
         const p = this.sim.player
-        const read = this.input.read(real, p.veh.kmh, p.veh.driftDir !== 0)
+        const read = this.input.read(real, p.veh.kmh, p.veh.slide)
         const act = this.paused ? { ...NO_ACTIONS, pause: read.actions.pause } : read.actions
         if (act.pause && this.phase !== 'finished') this.togglePause()
         if (act.restart && !this.net && this.phase === 'race' && this.sim.raceMs > 1000) this.restart()
@@ -364,7 +364,7 @@ export class RaceSession {
         this.nitroVis += ((v.nitroActive ? 1 : 0) - this.nitroVis) * Math.min(1, dt * 7)
         const t = this.target, g = this.me.model.group
         t.pos.copy(g.position); t.quat.copy(g.quaternion)
-        Object.assign(t, { yaw: v.renderPose(alpha, this.feedback.tmp), slip: v.slipAngle, yawRate: v.yawRate, speed: v.speed, ax: v.ax, nitro: this.nitroVis, draft: v.draft, airborne: v.airborne, rough: v.loose })
+        Object.assign(t, { yaw: v.renderPose(alpha, this.feedback.tmp), travel: Math.atan2(-v.vel.x, -v.vel.z), speed: v.speed, ax: v.ax, nitro: this.nitroVis, draft: v.draft, airborne: v.airborne, rough: v.loose })
         if (this.phase === 'intro' && !this.opts.debug?.skipIntro) {
             const len = this.net ? Math.max(1, this.toGo() - 3 + this.phaseT) : INTRO
             const f = this.track.frameAt(v.mainS)
@@ -436,7 +436,7 @@ export class RaceSession {
         const s = this.sim, v = s.player.veh, info = this.pipe.renderer.info
         return {
             phase: this.phase, raceMs: Math.round(s.raceMs), kmh: Math.round(v.kmh), gear: v.gear, rpm01: +v.rpm01.toFixed(2), place: s.ranking().indexOf(s.player) + 1,
-            dist: Math.round(v.raceDist), len: Math.round(s.raceLength), lat: +v.pathLat.toFixed(2), path: v.path, air: v.airborne, slip: +(v.slipAngle * 57.3).toFixed(1), drift: v.driftDir, nitro: +v.nitro.toFixed(2), draft: +v.draft.toFixed(2), dmg: +v.overallDamage.toFixed(2),
+            dist: Math.round(v.raceDist), len: Math.round(s.raceLength), lat: +v.pathLat.toFixed(2), path: v.path, air: v.airborne, slip: +(v.slipAngle * 57.3).toFixed(1), drift: v.drifting, nitro: +v.nitro.toFixed(2), draft: +v.draft.toFixed(2), dmg: +v.overallDamage.toFixed(2),
             busted: +s.busted.toFixed(2), cops: s.cops.map(c => `${c.cop!.mode}:${Math.round(c.veh.raceDist - v.raceDist)}`), style: s.style.totals, fps: Math.round(this.perf.fps), simMs: +this.perf.sim.toFixed(2), frameMs: +this.perf.frame.toFixed(2),
             calls: info.render.calls, tris: info.render.triangles, scale: this.scale, puffs: this.fx.puffs.count, net: this.net?.stats,
         }

@@ -1,7 +1,7 @@
 // Keyboard and gamepad. Keys are on or off, so steering is ramped here: quick at low speed, gentler at high speed where
 // a tap has to be a small correction, and always quick to let go or change sides.
 import type { CarInput } from './vehicle'
-import { clamp } from './track'
+import { clamp, lerp } from './track'
 
 export interface Actions { reset: boolean, camera: boolean, pause: boolean, restart: boolean, lookBack: boolean, any: boolean }
 
@@ -43,12 +43,13 @@ export class InputManager {
         return null
     }
 
-    read(dt: number, speedKmh: number, drifting: boolean): { car: CarInput, actions: Actions } {
+    read(dt: number, speedKmh: number, slide: number): { car: CarInput, actions: Actions } {
         // ---- keyboard
         const target = (this.held('KeyD', 'ArrowRight') ? 1 : 0) - (this.held('KeyA', 'ArrowLeft') ? 1 : 0)
         const calm = clamp((speedKmh - 40) / 220, 0, 1)
-        const turnIn = drifting ? 7.5 : 7.5 - 4.3 * calm
-        const back = drifting ? 9 : 9.5 - 1.5 * calm
+        // in a slide a short press has to be a small correction, so everything goes a bit slower there
+        const turnIn = lerp(7.5 - 4.3 * calm, 3.4, slide)
+        const back = lerp(9.5 - 1.5 * calm, 5, slide)
         const releasing = target === 0 || target * this.steer < 0
         this.steer += clamp(target - this.steer, -(releasing ? back : turnIn) * dt, (releasing ? back : turnIn) * dt)
         const gas = this.held('KeyW', 'ArrowUp') ? 1 : 0
