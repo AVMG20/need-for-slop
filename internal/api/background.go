@@ -85,7 +85,7 @@ Five stars mark your way up: your first win, two tuned cars, the Phantom, and th
 		Icon:       publicURL + "/brand/icon.svg",
 		Cover:      &cover,
 		Accent:     "#ff4b1f",
-		Visibility: "draft",
+		Visibility: "public",
 		Stars:      stars,
 	}}
 }
