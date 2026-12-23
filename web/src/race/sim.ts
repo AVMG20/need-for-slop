@@ -51,14 +51,18 @@ export interface SimOptions {
     playerId: string
     /** an AI drives the player's car (dev, telemetry) */
     autodrive?: number
+    /** how close to the limit that AI takes corners and brakes (tools/drive/people.ts) */
+    autopace?: { corner: number, brake: number }
 }
 
 export function dimsOf(v: CarVisual): CarDims {
     return { length: v.length, width: v.width, height: v.height, wheelbase: v.wheelbase, trackWidth: v.width * 0.84, wheelRadius: v.wheelRadius }
 }
 
-/** Skill is mostly how well a driver uses the engine: the first rivals leave a lot on the table, the last ones nothing. */
-const paceOf = (skill: number) => clamp(0.29 + 0.66 * skill, 0.55, 1)
+/** Share of the engine a driver gets out of the car. */
+const paceOf = (skill: number) => 0.99 + 0.08 * skill
+/** Nitro (tanks per second) a rival earns: people get theirs from drifts, near misses, launches and clean laps. */
+const RIVAL_NITRO = 0.08
 
 /** How far (m) the front rival is meant to be ahead of the best human, at the start and at the finish. */
 const AHEAD_START = 72, AHEAD_END = 0
@@ -127,7 +131,7 @@ export class RaceSim {
     }
 
     makeDriver(r: Racer, skill: number): AIDriver {
-        return new AIDriver(r.veh, this.track, skill, this.setup.seed * 31 + r.spec.grid * 7 + 1)
+        return new AIDriver(r.veh, this.track, skill, this.setup.seed * 31 + r.spec.grid * 7 + 1, r.cop ? 'police' : 'racer', r === this.player && !r.finished ? this.opts.autopace : undefined)
     }
 
     /** Everybody on the grid, ready to go. */
@@ -186,11 +190,10 @@ export class RaceSim {
         if (this.started && this.tick % 4 === 0) this.slipstreams()
         if (this.started && this.tick % 30 === 0) this.keepTogether(STEP * 30)
         // ---- drivers
-        const traffic: Traffic = { cars: this.all.filter(r => !r.out && !(r.cop && r.cop.mode === 'off') && !(r.finished && r.veh.speed < 3)).map(r => r.veh), hazards: this.police?.hazards ?? this.guestHazards, started: this.started, progress: 0 }
+        const traffic: Traffic = { cars: this.all.filter(r => !r.out && !(r.cop && r.cop.mode === 'off') && !(r.finished && r.veh.speed < 3)).map(r => r.veh), hazards: this.police?.hazards ?? this.guestHazards, started: this.started }
         for (const r of this.all) {
             if (r.kind === 'remote') continue
             if (r.ai && (!r.cop || r.cop.mode === 'chase' || r.cop.mode === 'cruise' || r.cop.mode === 'quit')) {
-                traffic.progress = r.cop ? 0 : r.veh.raceDist / this.raceLength
                 r.input = r.ai.update(STEP, traffic)
                 if (r.ai.resetRequested) { r.ai.resetRequested = false; if (!r.cop && !r.finished) this.respawn(r) }
             } else r.input = r === this.player && !r.finished && !r.out ? player : NO_INPUT
@@ -260,6 +263,8 @@ export class RaceSim {
 
     /** Behind somebody at speed the air is easier. */
     private slipstreams() {
+        // the player's nitro comes from the style tracker; rivals earn theirs here, from the same things
+        for (const { kind, veh } of this.racers) if (kind === 'ai' && !veh.nitroActive) veh.nitro = Math.min(1, veh.nitro + STEP * 4 * (RIVAL_NITRO + 0.055 * veh.draft + (veh.airborne ? 0.16 : 0)))
         for (const r of this.all) {
             const v = r.veh
             if (r.kind === 'remote' || (r.cop && r.cop.mode !== 'chase')) continue
@@ -281,8 +286,9 @@ export class RaceSim {
     /**
      * The field stays within reach of the best human. Two parts, both small enough to go unnoticed: every rival eases off
      * a little when far ahead and pushes when far behind, and the whole field slowly settles on the pace of the race
-     * (`settle`), so a careful driver and a quick one both end up fighting for the front. In the first events the rivals
-     * push a little less than later on, but never let somebody drive away.
+     * (`settle`), so a careful driver and a quick one both get a race. How far they go is limited on both sides: at full push
+     * they are as quick as people in the same car, so upgrades are what beats them, and in the first events they hardly wait
+     * for anybody, so a stock car has to earn its first wins. Measured against real results with tools/drive/people.ts.
      */
     private keepTogether(dt: number) {
         const humans = this.racers.filter(r => !r.spec.isAI && !r.out)
@@ -294,13 +300,12 @@ export class RaceSim {
         // early on the leader is up the road, towards the end it comes within reach
         const done = clamp(lead / this.raceLength, 0, 1), ahead = lerp(AHEAD_START, AHEAD_END, done)
         const front = Math.max(...rivals.map(r => r.veh.raceDist))
-        if (humans.some(r => !r.finished)) this.settle = clamp(this.settle + clamp((front - lead - ahead) / 70, -1, 1) * early * dt * (1 + 2 * done) / SETTLE_TIME, -clamp(0.8 + (skill - 0.56) / 0.08, 0, 1), 1)
+        if (humans.some(r => !r.finished)) this.settle = clamp(this.settle + clamp((front - lead - ahead) / 70, -1, 1) * early * dt * (1 + 2 * done) / SETTLE_TIME, -1, clamp(0.22 + (skill - 0.55) * 6, 0.2, 0.9))
         for (const r of rivals) {
             const ai = r.ai!, x = clamp((r.veh.raceDist - lead) / 160, -0.8, 1) * early
-            ai.sprint = this.settle < 0.25
             const ease = 0.32 - 0.08 * ai.skill, waits = this.settle > 0
-            r.veh.aiPower = Math.min(1.2, paceOf(ai.skill) * (1 - (x > 0 ? ease : 0.07) * x) * (1 - (waits ? 0.42 : 0.34) * this.settle))
-            ai.pace = Math.min(1.25, (1 - (x > 0 ? 0.075 : 0.03) * x) * (1 - (waits ? 0.3 : 0.28) * this.settle))
+            r.veh.aiPower = Math.min(1.3, paceOf(ai.skill) * (1 - (x > 0 ? ease : 0.07) * x) * (1 - (waits ? 0.42 : 0.2) * this.settle))
+            ai.pace = Math.min(1.06, (1 - (x > 0 ? 0.075 : 0.03) * x) * (1 - (waits ? 0.3 : 0.06) * this.settle))
         }
     }
     /** -1 = the field pushes .. 1 = it waits */

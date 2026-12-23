@@ -90,8 +90,6 @@ export interface Traffic {
     cars: Vehicle[]
     hazards: Hazard[]
     started: boolean
-    /** share of the race driven, 0..1 */
-    progress: number
 }
 
 /** Speed for every sample of the line: what the corners allow, then braking distances backwards from them. */
@@ -130,8 +128,6 @@ export class AIDriver {
     resetRequested = false
     /** set by the simulation: 1 = as good as it can, a bit under or over keeps the field together */
     pace = 1
-    /** saves nothing for the last stretch */
-    sprint = true
     /** Police: where on the road to go (lateral) and how fast, instead of racing. */
     order: { lat: number, speed: number } | null = null
     private profile: Float32Array
@@ -164,12 +160,14 @@ export class AIDriver {
     private launch: number
     private t = 0
 
-    constructor(readonly car: Vehicle, readonly track: Track, skill: number, seed: number) {
+    constructor(readonly car: Vehicle, readonly track: Track, skill: number, seed: number, private kind: 'racer' | 'police' = 'racer', perfect?: { corner: number, brake: number }) {
         this.line = getRacingLine(track)
         const s = this.skill = clamp(skill, 0, 1)
         const r = this.rand = rng(seed)
         this.char = { nerve: clamp(r() * 0.8 + s * 0.25, 0, 1), calm: clamp(r() * 0.55 + s * 0.5, 0, 1), show: r(), temper: r() }
-        const corner = 0.53 + 0.32 * s + 0.02 * this.char.nerve, brake = 0.6 + 0.32 * s + 0.05 * this.char.nerve
+        // police only have to look busy; racers know their corners, the power of their car is what sets them apart
+        const [c0, c1, b0, b1] = kind === 'racer' ? [0.84, 0.14, 0.88, 0.1] : [0.53, 0.32, 0.6, 0.32]
+        const corner = perfect?.corner ?? c0 + c1 * s + 0.02 * this.char.nerve, brake = perfect?.brake ?? b0 + b1 * s + 0.05 * this.char.nerve
         this.profile = speedProfile(track, this.line.curv, car, corner, brake)
         this.offLine = speedProfile(track, track.curv, car, corner, brake)
         for (const b of track.branches) {
@@ -432,13 +430,19 @@ export class AIDriver {
             input.steer = Math.sign(input.steer) || 1
         } else if (c.show > 0.55 && u > 15 && u < 38 && u < vT + 1 && Math.abs(input.steer) > 0.75 && Math.abs(curv) > 1 / 48 && !this.pressured(tr) && this.rand() < dt * 1.3 * c.show) this.flick = 0.16
 
-        // ---- nitro: out of corners and on straights, everything that is left at the end
-        this.nitroT -= dt
-        if (car.nitro > (tr.progress > 0.85 && this.sprint ? 0.08 : 0.35 - 0.2 * c.show) && u > 12 && this.nitroT <= 0 && input.brake === 0 && Math.abs(input.steer) < 0.45) {
-            const far = 60 + u * 1.6
-            let open = true
-            for (let d = 15; d <= far && open; d += 15) if (this.speedAhead(d) < Math.min(u + 9, car.tune.vTop * 0.98)) open = false
-            if (open && this.rand() < dt * (0.8 + 1.6 * s)) this.nitroT = 0.9 + this.rand() * 1.8
+        // ---- nitro. Racers burn it like people do: whenever the road ahead lets them go faster, down to the last drop
+        if (this.kind === 'racer') {
+            let open = u > 6 && car.nitro > (car.nitroActive ? 0.006 : 0.12)
+            for (let d = 6; d <= 14 + u * 0.5 && open; d += 8) if (this.speedAhead(d) < u + 1) open = false
+            this.nitroT = open ? 1 : 0
+        } else {
+            this.nitroT -= dt
+            if (car.nitro > 0.35 - 0.2 * c.show && u > 12 && this.nitroT <= 0 && input.brake === 0 && Math.abs(input.steer) < 0.45) {
+                const far = 60 + u * 1.6
+                let open = true
+                for (let d = 15; d <= far && open; d += 15) if (this.speedAhead(d) < Math.min(u + 9, car.tune.vTop * 0.98)) open = false
+                if (open && this.rand() < dt * (0.8 + 1.6 * s)) this.nitroT = 0.9 + this.rand() * 1.8
+            }
         }
         input.nitro = this.nitroT > 0 && input.brake === 0 && input.throttle > 0.6
         return input
