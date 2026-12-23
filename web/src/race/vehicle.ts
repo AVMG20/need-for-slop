@@ -6,7 +6,7 @@
 // is going, which means the wheels countersteer by themselves and the player steers on top of that. Three light helps
 // keep it playable: damping of the slide (strong while gripping, weak while sliding), less front bite the wider the
 // angle gets, and a soft push back before it goes round. And one makes it useful: a slide you steer into and keep on the
-// throttle carves (`CARVE`), so a tap gets the car a bit further round than steering alone, for a bit of speed. "Drifting" is only a label for score, smoke and sound.
+// throttle carves (`carve`), so a tap gets the car a bit further round than steering alone, for a bit of speed. "Drifting" is only a label for score, smoke and sound.
 // Collisions only change velocity and yaw rate; the tyres sort out the rest.
 // Height and pitch follow the track, with free flight over crests and ramp lips.
 //
@@ -58,8 +58,8 @@ const TC_POWER_MAX = (() => { let m = 0; for (let x = 0; x <= 1.0001; x += 0.01)
 
 /** Side force of a tyre (share of its peak) at slip `x` (1 = the angle where it peaks). `fall` 1.2 .. 1.6: how much it loses beyond. */
 function tyre(x: number, fall: number) { return Math.sin(fall * Math.atan(x * Math.tan(Math.PI / 2 / fall))) }
-/** Extra pull into the corner while sliding (share of the side grip), and how much of the slide's scrub the throttle makes up for. */
-const CARVE = 0.2, SCRUB_BACK = 0.5
+/** How much of a slide's scrub the throttle makes up for. */
+const SCRUB_BACK = 0.5
 /** What is left for the side when a tyre already uses `long` of its grip for driving or braking. */
 function side(long: number) { return Math.sqrt(1 - Math.min(0.88, long * long)) }
 
@@ -89,6 +89,7 @@ export class CarTuning {
     readonly reserve: number        // side grip of the rear against the front: the margin before it steps out
     readonly shiftR: number         // how much weight on and off the rear changes its grip
     readonly lift: number           // share of rear grip that goes for a moment when lifting in a corner
+    readonly carve: number          // extra pull into the corner while sliding (share of the side grip)
     readonly wide: number           // rad, where the helps start to hold a slide back
     readonly nitroA: number         // m/s^2
     readonly vTop: number
@@ -102,7 +103,7 @@ export class CarTuning {
         this.brakeA = stats.braking * BRAKE_SCALE * G
         this.driveF = stats.drive === 'fwd' ? 1 : stats.drive === 'awd' ? 0.4 : 0
         this.downforce = 0.06 + 0.3 * clamp((stats.topSpeed - 160) / 220, 0, 1)
-        this.turnRadius = 6.4 - 1.6 * h
+        this.turnRadius = 7.6 - 1.2 * h
         const fwd = stats.drive === 'fwd', awd = stats.drive === 'awd'
         this.inertia = (1.3 - 0.35 * h - 0.28 * d) * Math.sqrt(Math.max(1, stats.grip))
         this.bite = 0.095 - 0.07 * h
@@ -112,6 +113,8 @@ export class CarTuning {
         this.reserve = 1.2 - 0.1 * d + (fwd ? 0.04 : awd ? 0.03 : 0)
         this.lift = 0.2 + 0.3 * d + (fwd ? 0.1 : 0)
         this.shiftR = 0.3 + 0.25 * d
+        // front-driven cars hardly slide by themselves and need the help most
+        this.carve = fwd ? 0.22 : 0.1
         this.wide = 0.44 + 0.27 * d - (fwd ? 0.04 : awd ? 0.05 : 0)
         this.redline = stats.topSpeed > 300 ? 8800 : stats.topSpeed > 230 ? 7800 : 7000
         const accel = stats.accel
@@ -465,7 +468,12 @@ export class Vehicle {
             // ---- front: full lock asks for exactly the best angle; steering further into a wide slide does less and less
             const wideness = clamp((Math.abs(beta) - 0.08) / tn.wide, 0, 1.3)
             const bite = this.lock * beta > 0 ? 1 - 0.48 * wideness : 1
-            this.lock += (s - this.lock) * Math.min(1, dt / tn.bite)
+            // rolling off the line the wheels need time and give less, or the car would spin round like a kart; gone at 50 km/h.
+            // rivals steer for the corner they are in and do not need it
+            const roll = this.careful ? 1 : clamp((speed - 3) / 11, 0, 1)
+            // and a car with a lot of grip could swing its nose faster than looks real below 70 km/h
+            const swing = this.careful || this.handbrake ? 1 : clamp(1.3 * va / latMax, 0.35, 1) ** 1.8
+            this.lock += (s * lerp(0.66, 1, roll) * swing - this.lock) * Math.min(1, dt / lerp(0.24, tn.bite, roll))
             const lock = Math.atan(2 * this.a / tn.turnRadius)
             const follow = 1 - 0.03 * clamp(Math.abs(beta) / 0.25, 0, 1)
             const wheel = clamp((this.lock + this.steeringPull()) * peakF * bite + headF * follow, -0.85, 0.85)
@@ -491,7 +499,7 @@ export class Vehicle {
             aYaw = (this.a * (Ff * Math.cos(angle) + tn.driveF * driveA * Math.sin(angle)) - this.b * Fr) / box
             const calm = lerp(9.5, 2.5, this.slide)
             if (u > 0) {
-                const into = this.lock * Math.sign(beta), carve = CARVE * latMax * this.slide * (0.4 + 0.6 * this.throttle) * clamp(Math.abs(beta) / 0.26, 0, 1) * clamp(0.35 + 0.65 * into, 0, 1) * Math.sign(beta)
+                const into = this.lock * Math.sign(beta), carve = tn.carve * latMax * this.slide * (0.4 + 0.6 * this.throttle) * clamp(Math.abs(beta) / 0.26, 0, 1) * clamp(0.35 + 0.65 * into, 0, 1) * Math.sign(beta)
                 aR -= carve * Math.cos(beta); aF += carve * Math.sin(beta)
             }
             aYaw -= calm * (r + aR / va * Math.sign(u || 1))

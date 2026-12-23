@@ -75,8 +75,8 @@ func availableCars() []*CarDef {
 			Description:      "Low, wide and silent until it isn't. A carbon hypercar that turns the city into a blur. The end of the road.",
 			Visual:           vis("super", 4.70, 2.05, 1.10, 2.75, 0.35, 0.58, 0.34, 0.34, 0.90, "kamm", "slim"),
 			DefaultCosmetics: paintJob("#2f6688", "metallic", "#c9ced6", 3),
-			StockStats:       CarStats{TopSpeed: 320, Accel: 2.4, Grip: 1.35, Braking: 1.30, Handling: 0.85, Driftiness: 0.30, Mass: 1420, Nitro: 4.0, Drive: "awd"},
-			MaxStats:         CarStats{TopSpeed: 370, Accel: 1.9, Grip: 1.60, Braking: 1.50, Handling: 0.95, Driftiness: 0.30, Mass: 1350, Nitro: 6.0, Drive: "awd"},
+			StockStats:       CarStats{TopSpeed: 320, Accel: 2.4, Grip: 1.52, Braking: 1.36, Handling: 0.92, Driftiness: 0.30, Mass: 1420, Nitro: 4.0, Drive: "awd"},
+			MaxStats:         CarStats{TopSpeed: 370, Accel: 1.9, Grip: 1.81, Braking: 1.58, Handling: 1.00, Driftiness: 0.30, Mass: 1350, Nitro: 6.0, Drive: "awd"},
 			upgradeBudget:    260_000,
 		},
 	}

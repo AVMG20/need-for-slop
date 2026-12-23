@@ -51,7 +51,7 @@ interface StatDef { name: string, get: (s: CarStats) => number, min: number, max
 export const STATS: StatDef[] = [
     { name: 'Top speed', get: s => s.topSpeed, min: 130, max: 385, fmt: v => `${Math.round(v)} km/h` },
     { name: '0 to 100', get: s => -s.accel, min: -8.6, max: -1.8, fmt: v => `${(-v).toFixed(1)} s` },
-    { name: 'Handling', get: s => s.handling * .5 + (s.grip - .7) * .5, min: .22, max: .95, fmt: v => (v * 100 / .95).toFixed(0) },
+    { name: 'Handling', get: s => s.handling * .5 + (s.grip - .7) * .5, min: .22, max: 1.06, fmt: v => (v * 100 / 1.06).toFixed(0) },
     { name: 'Braking', get: s => s.braking, min: .6, max: 1.55, fmt: v => `${v.toFixed(2)} g` },
     { name: 'Nitro', get: s => s.nitro, min: 1.2, max: 6.3, fmt: v => `${v.toFixed(1)} s` },
 ]

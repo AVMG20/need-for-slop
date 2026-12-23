@@ -48,7 +48,8 @@ export class InputManager {
         const target = (this.held('KeyD', 'ArrowRight') ? 1 : 0) - (this.held('KeyA', 'ArrowLeft') ? 1 : 0)
         const calm = clamp((speedKmh - 40) / 220, 0, 1)
         // in a slide a short press has to be a small correction, so everything goes a bit slower there
-        const turnIn = lerp(7.5 - 4.3 * calm, 3.4, slide)
+        // and right after the start, where a full turn of the wheel is a lot
+        const turnIn = lerp(lerp(3.6, 7.5 - 4.3 * calm, clamp((speedKmh - 15) / 40, 0, 1)), 3.4, slide)
         const back = lerp(9.5 - 1.5 * calm, 5, slide)
         const releasing = target === 0 || target * this.steer < 0
         this.steer += clamp(target - this.steer, -(releasing ? back : turnIn) * dt, (releasing ? back : turnIn) * dt)
