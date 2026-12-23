@@ -121,7 +121,11 @@ districtAt(x, z): District | null
 - **Grid of 8**: solo is you against 7 AI. Multiplayer is up to 6 players, AI fills the rest if the host wants.
 - **Handling**: weight first, a little arcade. One tyre model for grip and slides, no scripted drift state. A handbrake tap
   eases the car to 15-35 degrees over more than half a second; steering and throttle hold the angle, and it differs per
-  car. Countersteer help keeps it forgiving. No speed boost for drifting: grip driving is as fast, drifting fills nitro.
+  car. Countersteer help keeps it forgiving. A slide you steer into on the throttle pulls the car a bit further round
+  than steering alone and costs some speed: the tool for corners you arrive at too fast. No exit boost; drifting fills nitro.
+- **Rivals** drive and use nitro like people do, and are balanced against real players (`tools/drive/people.ts`, calibrated
+  on times from the live game). With a stock car the first races are usually lost, unless you are really good; about 20 PR
+  more than the rivals wins them. They adapt a little to your pace, less in the first events than later on.
 - **Chase camera** follows the direction of travel, never the nose or the steering: in a slide the car turns in the
   picture, the picture stays calm.
 - **Nitro** fills from drifting, slipstream, near misses, air and takedowns, slowly by itself.

@@ -5,7 +5,8 @@
 // a pulled handbrake drags the rear along sideways. Steering sets the slip of the front tyres relative to where the car
 // is going, which means the wheels countersteer by themselves and the player steers on top of that. Three light helps
 // keep it playable: damping of the slide (strong while gripping, weak while sliding), less front bite the wider the
-// angle gets, and a soft push back before it goes round. "Drifting" is only a label for score, smoke and sound.
+// angle gets, and a soft push back before it goes round. And one makes it useful: a slide you steer into and keep on the
+// throttle carves (`CARVE`), so a tap gets the car a bit further round than steering alone, for a bit of speed. "Drifting" is only a label for score, smoke and sound.
 // Collisions only change velocity and yaw rate; the tyres sort out the rest.
 // Height and pitch follow the track, with free flight over crests and ramp lips.
 //
@@ -57,6 +58,8 @@ const TC_POWER_MAX = (() => { let m = 0; for (let x = 0; x <= 1.0001; x += 0.01)
 
 /** Side force of a tyre (share of its peak) at slip `x` (1 = the angle where it peaks). `fall` 1.2 .. 1.6: how much it loses beyond. */
 function tyre(x: number, fall: number) { return Math.sin(fall * Math.atan(x * Math.tan(Math.PI / 2 / fall))) }
+/** Extra pull into the corner while sliding (share of the side grip), and how much of the slide's scrub the throttle makes up for. */
+const CARVE = 0.2, SCRUB_BACK = 0.5
 /** What is left for the side when a tyre already uses `long` of its grip for driving or braking. */
 function side(long: number) { return Math.sqrt(1 - Math.min(0.88, long * long)) }
 
@@ -472,7 +475,7 @@ export class Vehicle {
             const x = Math.abs(slipRear) / peakR
             const rolling = capR * tyre(slipRear / peakR, tn.fallR), locked = capR * 0.82 * Math.sin(slipRear)
             const Fr = lerp(rolling, locked, this.hb)
-            const drag = this.hb * latMax / 2 * 0.6 * Math.cos(slipRear) * clamp(u, -1, 1)
+            const drag = this.hb * latMax / 2 * 0.45 * Math.cos(slipRear) * clamp(u, -1, 1)
             // once loose it stays loose for a moment, so a slide swings through instead of clicking into place
             const past = Math.max(clamp((x - 1) / 1.5, 0, 1), this.hb * clamp(x, 0, 1))
             this.slide += (past - this.slide) * Math.min(1, dt * (past > this.slide ? 12 : 2.6))
@@ -487,13 +490,17 @@ export class Vehicle {
             const box = this.a * this.b * 1.05 * tn.inertia
             aYaw = (this.a * (Ff * Math.cos(angle) + tn.driveF * driveA * Math.sin(angle)) - this.b * Fr) / box
             const calm = lerp(9.5, 2.5, this.slide)
+            if (u > 0) {
+                const into = this.lock * Math.sign(beta), carve = CARVE * latMax * this.slide * (0.4 + 0.6 * this.throttle) * clamp(Math.abs(beta) / 0.26, 0, 1) * clamp(0.35 + 0.65 * into, 0, 1) * Math.sign(beta)
+                aR -= carve * Math.cos(beta); aF += carve * Math.sin(beta)
+            }
             aYaw -= calm * (r + aR / va * Math.sign(u || 1))
             // the last meters of a slide end in a stop, not in a whirl
             aYaw -= r * 3.5 * clamp(1 - speed / 13, 0, 1) * this.slide
             const over = Math.abs(beta) - tn.wide
             if (over > 0 && u > 0) aYaw -= Math.sign(beta) * over * 20 * (1 - 0.85 * this.hb)
             // a slide on the throttle scrubs a bit less than it really would: slower than a clean line, but never a punishment
-            const back = 0.3 * this.throttle * this.slide * Math.abs(Fr * Math.sin(beta)) * (1 - this.hb)
+            const back = SCRUB_BACK * this.throttle * this.slide * Math.abs(Fr * Math.sin(beta)) * (1 - this.hb)
             if (u > 0) { aF += back * Math.cos(beta); aR += back * Math.sin(beta) }
             // hills, rolling resistance
             aF -= G * slope
