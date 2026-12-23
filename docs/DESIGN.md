@@ -123,7 +123,7 @@ districtAt(x, z): District | null
   eases the car to 15-35 degrees over more than half a second; steering and throttle hold the angle, and it differs per
   car. Countersteer help keeps it forgiving. A slide you steer into on the throttle pulls the car a bit further round
   than steering alone and costs some speed: the tool for corners you arrive at too fast. No exit boost; drifting fills nitro.
-- **Rivals** drive and use nitro like people do and hardly adapt to you, so upgrades decide races. Every map has four fixed
+- **Rivals** drive and use nitro like people do and hardly adapt to you, so better parts decide races. Every map has four fixed
   events, Easy to Brutal (`Rounds` in `internal/game/tracks.go`): faster cars and better drivers. In a car just as good a
   strong player wins about 90, 50, 20 and 10% of them; 25 PR more turns most of those around. You outgrow a map.
 - **Rounds and prestige**: round 1 runs from PR 100 to about 300. With every map won on Medium or harder and a car of PR 300
@@ -149,11 +149,16 @@ districtAt(x, z): District | null
 
 ## Progression and economy (server owns every number)
 
-- **PR (power rating)** of a car = `basePR + (maxPR - basePR) × weighted upgrade progress`. Upgrade slots:
-  engine, turbo, transmission, tires, suspension, brakes, nitro; levels 0–5 (Stock, Street, Sport, Race, Pro, Elite).
-  Stats (`CarStats`) interpolate stock → max per slot (top speed: engine/turbo/transmission; accel:
-  engine/turbo/transmission; grip & handling: tires/suspension; braking: brakes/tires; nitro: nitro).
-  Upgrade cost scales with the car's price/tier and level.
+- **Parts** (`internal/game/parts.go`): seven slots (engine, turbo, gearbox, tires, suspension, brakes, nitro), each with the
+  same shelf: the factory part, a street part, and two *kinds* in three grades (Sport, Race, Elite). The **grade** sets the PR
+  and how far the stats go from stock to the car's maximum. The **kind** is a trade-off on top (`Tilt`): a giant turbo has more
+  top speed and less acceleration than a quick one of the same grade. Both kinds of a grade cost the same and give the same PR.
+  Every part is bought by itself for its full price, in any order, and stays in the garage of that car; it can be sold for 75%
+  (`SellShare`), also in one go when buying its replacement (trade-in). Rivals drive random kinds too.
+  `bun tools/drive/parts.ts` measures laps with every kind and some whole builds: each should win somewhere, lose somewhere.
+- **PR (power rating)** of a car = `basePR + (maxPR - basePR) × weighted grades`. Stats per slot: top speed and acceleration
+  from engine/turbo/gearbox; grip and handling from tires/suspension; braking from brakes/tires; nitro from nitro.
+  Saves from before there were parts had levels 0–5; `fromLevels` turns them into the nearest better part.
 - **Cars available now (6)**, fictional names only (no real brands):
   starter hatch (free, PR ~100→190), 3 low-tier cars (~$8k–20k, PR ~115→255), 1 mid car (~$60k, ~230→380),
   1 high-end hypercar (~$150k, ~340→500). Plus ~24 **COMING SOON** cars across all tiers (shown as silhouettes in the
@@ -170,7 +175,7 @@ districtAt(x, z): District | null
 - **Stars (5)**, from server state, never drop: 1 first win · 2 any car PR ≥ 200 · 3 any car PR ≥ 300 ·
   4 own the high-end car · 5 a fully upgraded high-end car (PR 500) and a win at power ≥ 480. Reported with
   `PUT /stars` (seq strictly increasing) after the write that earns it, on session start, and retried until confirmed.
-- **Gems** (optional, game fully playable with 0): cash conversion (5 gems → modest cash), double-cash for the next
+- **Gems** (the balance is shown by the hub, not in our bar; the shop opens from the dealership and garage; optional, game fully playable with 0): cash conversion (5 gems → modest cash), double-cash for the next
   3 races (10 gems), premium cosmetics unlocked per player (chrome/pearl/chameleon finishes, underglow, nitro flame
   colours; 15–40 gems). Never stars, never PR directly. Spend flow per the guide (idempotency key stored with the
   pending purchase, grant once per spendId, refund on failure, client posts `wallet` to the hub).
@@ -189,7 +194,8 @@ Errors: `{ "error": "human readable message" }` with 4xx/5xx.
 | `GET /api/me` | | `Me` (refreshes `player.gems/title` from the hub at most every 30 s) |
 | `POST /api/garage/select` | `{ carId }` | `Me` |
 | `POST /api/garage/buy` | `{ carId }` | `Me` (400 not enough cash / coming soon / owned) |
-| `POST /api/garage/upgrade` | `{ carId, slot }` | `Me` (buys the next level) |
+| `POST /api/garage/part` | `{ carId, part, tradeIn? }` | `Me` (fits a part, buying it first; `tradeIn` sells the one it replaces) |
+| `POST /api/garage/sell` | `{ carId, part }` | `Me` (75% back; a fitted part makes way for the factory one) |
 | `POST /api/garage/cosmetic` | `{ carId, slot, value }` | `Me` (pays cash once per car+option; gem options need the unlock) |
 | `GET /api/race/quote?track=&power=&time=` | | `Quote` |
 | `POST /api/race/start` | `{ trackId, power, time }` | `RaceSetup` (solo; server picks 7 AI with CSPRNG) |

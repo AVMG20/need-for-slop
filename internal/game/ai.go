@@ -44,13 +44,13 @@ func GenerateAI(rng *rand.Rand, l Level, n int) []RacerSpec {
 	out := make([]RacerSpec, 0, n)
 	for i := range n {
 		def := cars[order[i%len(order)]]
-		ups := upgradesFor(rng, def, power+rng.IntN(13)-6)
+		car := buildFor(rng, gradesFor(rng, def, power+rng.IntN(13)-6))
 		skill := round(l.Skill+(rng.Float64()-0.5)*0.06, 3)
 		out = append(out, RacerSpec{
 			ID:    fmt.Sprintf("ai-%d", i+1),
 			Name:  racerNames[names[i%len(names)]],
 			IsAI:  true,
-			Car:   RacerCar{CarID: def.ID, Visual: def.Visual, Cosmetics: randomCosmetics(rng, def, power), Stats: Stats(def, ups), PR: PR(def, ups)},
+			Car:   RacerCar{CarID: def.ID, Visual: def.Visual, Cosmetics: randomCosmetics(rng, def, power), Stats: Stats(def, car), PR: PR(def, car.Grades())},
 			Skill: &skill,
 		})
 	}
@@ -78,24 +78,41 @@ func carsForPower(power int) []*CarDef {
 	return []*CarDef{best}
 }
 
-// upgradesFor raises random slots, favouring the least upgraded, until the car reaches target PR.
-func upgradesFor(rng *rand.Rand, def *CarDef, target int) Upgrades {
-	var u Upgrades
-	for PR(def, u) < target && !u.Maxed() {
+// gradesFor raises random slots, favouring the ones furthest behind, until the car reaches target PR.
+func gradesFor(rng *rand.Rand, def *CarDef, target int) Grades {
+	var g Grades
+	for PR(def, g) < target {
 		total := 0
-		for _, lvl := range u {
-			total += MaxLevel - lvl
+		for _, x := range g {
+			total += int(MaxGrade - x)
+		}
+		if total == 0 {
+			break
 		}
 		pick := rng.IntN(total)
-		for s, lvl := range u {
-			if pick < MaxLevel-lvl {
-				u[s]++
+		for s, x := range g {
+			if pick < int(MaxGrade-x) {
+				g[s]++
 				break
 			}
-			pick -= MaxLevel - lvl
+			pick -= int(MaxGrade - x)
 		}
 	}
-	return u
+	return g
+}
+
+// buildFor picks a kind of part for each grade: one rival is quick off the line, the next one flies on the straight.
+func buildFor(rng *rand.Rand, g Grades) (b Build) {
+	for s := range numSlots {
+		var fit []*Part
+		for _, p := range parts[s] {
+			if p.Grade == g[s] {
+				fit = append(fit, p)
+			}
+		}
+		b = b.with(fit[rng.IntN(len(fit))])
+	}
+	return b
 }
 
 func randomCosmetics(rng *rand.Rand, def *CarDef, power int) Cosmetics {

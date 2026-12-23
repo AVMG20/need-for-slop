@@ -32,16 +32,91 @@ func TestCatalogShape(t *testing.T) {
 	}
 	starter, _ := Car(StarterCarID)
 	high, _ := Car(HighEndCarID)
-	if s := Stats(starter, Upgrades{}); s.TopSpeed != 165 || s.Accel != 7.9 {
+	if s := Stats(starter, Build{}); s.TopSpeed != 165 || s.Accel != 7.9 {
 		t.Errorf("starter stock stats %+v", s)
 	}
-	maxed := Upgrades{5, 5, 5, 5, 5, 5, 5}
-	if PR(high, maxed) != 500 || Stats(high, maxed).TopSpeed != 370 || Stats(high, maxed).Accel != 1.9 {
-		t.Errorf("hypercar maxed: PR %d, %+v", PR(high, maxed), Stats(high, maxed))
+	maxed := Grades{4, 4, 4, 4, 4, 4, 4}
+	if s := evenStats(high, maxed); PR(high, maxed) != 500 || s.TopSpeed != 370 || s.Accel != 1.9 {
+		t.Errorf("hypercar maxed: PR %d, %+v", PR(high, maxed), s)
 	}
 	b, err := json.Marshal(c)
 	if err != nil || !strings.Contains(string(b), `"gemOfferId":"underglow-kit"`) {
 		t.Fatalf("catalog json: %v", err)
+	}
+}
+
+func TestParts(t *testing.T) {
+	p := NewProfile()
+	p.Cash = 100_000
+	def, cs := Get().Cars[0], p.Cars[0]
+	quickID, giantID := "turbo-quick-race", "turbo-giant-race"
+	price := PartPrice(def, partsByID[quickID])
+	if err := p.FitPart(StarterCarID, quickID, true); err != nil || p.Cash != 100_000-price {
+		t.Fatalf("buying a race turbo without the ones before it: %v, $%d", err, p.Cash)
+	}
+	quick := Stats(def, cs.Fitted)
+	if err := p.FitPart(StarterCarID, giantID, false); err != nil || p.Cash != 100_000-2*price || len(cs.Parts) != 2 {
+		t.Fatalf("the other race turbo is a part of its own, for the full price: %v, $%d, %v", err, p.Cash, cs.Parts)
+	}
+	giant, cash := Stats(def, cs.Fitted), p.Cash
+	if giant.TopSpeed <= quick.TopSpeed || giant.Accel <= quick.Accel {
+		t.Errorf("a giant turbo is faster at the top and slower to get there: %+v, %+v", giant, quick)
+	}
+	for _, id := range []string{quickID, "turbo-stock", giantID} {
+		if err := p.FitPart(StarterCarID, id, true); err != nil || p.Cash != cash || len(cs.Parts) != 2 {
+			t.Errorf("fitting %s again should be free and sell nothing: %v", id, err)
+		}
+	}
+	back := SellPrice(def, partsByID[giantID])
+	if d := float64(back) / float64(price); d < 0.74 || d > 0.76 {
+		t.Errorf("a $%d part sells for $%d", price, back)
+	}
+	if err := p.SellPart(StarterCarID, quickID); err != nil || p.Cash != cash+back || cs.Fitted.Part(Turbo).ID != giantID {
+		t.Errorf("selling the spare turbo: %v, $%d", err, p.Cash)
+	}
+	if p.SellPart(StarterCarID, quickID) == nil || p.SellPart(StarterCarID, "turbo-stock") == nil {
+		t.Error("sold something that is not there")
+	}
+	elite := partsByID["turbo-giant-elite"]
+	p.Cash = PartPrice(def, elite) - back
+	if p.FitPart(StarterCarID, elite.ID, false) == nil || cs.Fitted.Part(Turbo).ID != giantID {
+		t.Error("bought a part without the money")
+	}
+	if err := p.FitPart(StarterCarID, elite.ID, true); err != nil || p.Cash != 0 || len(cs.Parts) != 1 {
+		t.Errorf("trading in the old turbo: %v, $%d, %v", err, p.Cash, cs.Parts)
+	}
+	if err := p.SellPart(StarterCarID, elite.ID); err != nil || cs.Fitted != (Build{}) || len(cs.Parts) != 0 {
+		t.Errorf("selling the part on the car puts the factory part back: %v, %+v", err, cs)
+	}
+	if p.FitPart(StarterCarID, "warp-drive", false) == nil {
+		t.Error("fitted a part that does not exist")
+	}
+	for s := range numSlots {
+		for _, part := range parts[s] {
+			if part.Grade > 1 && (len(part.Good) == 0 || len(part.Bad) == 0) {
+				t.Errorf("%s is not a choice: good %v, bad %v", part.ID, part.Good, part.Bad)
+			}
+		}
+	}
+
+	// a save from before there were parts
+	var old CarState
+	if err := json.Unmarshal([]byte(`{"carId":"hanzo-pip","upgrades":{"engine":5,"turbo":5,"transmission":5,"tires":5,"suspension":5,"brakes":5,"nitro":3}}`), &old); err != nil {
+		t.Fatal(err)
+	}
+	p.Cars = []*CarState{&old}
+	p.Loaded()
+	if g := old.Fitted.Grades(); g[Engine] != 4 || g[Nitro] != 3 || len(old.Parts) != 7 || p.BestPR() < 185 {
+		t.Errorf("old save became %+v, PR %d", old, p.BestPR())
+	}
+	now, was := Stats(def, old.Fitted), evenStats(def, old.Fitted.Grades())
+	if d := now.TopSpeed / was.TopSpeed; d < 0.97 || d > 1.03 {
+		t.Errorf("an old car changed: %+v, was %+v", now, was)
+	}
+	b, _ := json.Marshal(old)
+	var again CarState
+	if err := json.Unmarshal(b, &again); err != nil || again.Fitted != old.Fitted || again.Levels != nil || len(again.Parts) != len(old.Parts) {
+		t.Errorf("saved as %s", b)
 	}
 }
 

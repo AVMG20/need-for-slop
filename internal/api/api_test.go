@@ -46,15 +46,21 @@ func TestDevPlayerFlow(t *testing.T) {
 	}
 
 	// Garage: upgrade, a cosmetic, a car we can't afford, a coming-soon car.
-	next := me.Cars[0].Next["engine"]
-	c.must("POST", "/api/garage/upgrade", map[string]any{"carId": game.StarterCarID, "slot": "engine"}, &me)
-	if me.Cars[0].Upgrades[game.Engine] != 1 || me.Cash != game.StartCash-next.Cost || me.Cars[0].PR != next.PRAfter {
+	next := me.Cars[0].Shop["engine-street"]
+	c.must("POST", "/api/garage/part", map[string]any{"carId": game.StarterCarID, "part": "engine-street"}, &me)
+	if me.Cars[0].Fitted.Part(game.Engine).ID != "engine-street" || me.Cash != game.StartCash-next.Price || me.Cars[0].PR != next.PR || !me.Cars[0].Shop["engine-street"].Owned {
 		t.Fatalf("after upgrade: %+v", me.Cars[0])
 	}
 	c.must("POST", "/api/garage/cosmetic", map[string]any{"carId": game.StarterCarID, "slot": "spoiler", "value": 1}, &me)
-	if me.Cars[0].Cosmetics.Spoiler != 1 || me.Cash != game.StartCash-next.Cost-600 {
+	if me.Cars[0].Cosmetics.Spoiler != 1 || me.Cash != game.StartCash-next.Price-600 {
 		t.Fatalf("after spoiler: cash %d", me.Cash)
 	}
+	c.must("POST", "/api/garage/part", map[string]any{"carId": game.StarterCarID, "part": "brakes-street"}, &me)
+	c.must("POST", "/api/garage/sell", map[string]any{"carId": game.StarterCarID, "part": "brakes-street"}, &me)
+	if brakes := me.Cars[0].Shop["brakes-street"]; brakes.Owned || me.Cars[0].Fitted.Part(game.Brakes).ID != "brakes-stock" || me.Cash != game.StartCash-next.Price-600-brakes.Price+brakes.Sell {
+		t.Fatalf("after selling the brakes: cash %d", me.Cash)
+	}
+	c.errorFor("POST", "/api/garage/sell", map[string]any{"carId": game.StarterCarID, "part": "brakes-street"}, 400, "don't have that part")
 	c.errorFor("POST", "/api/garage/buy", map[string]any{"carId": "valkyr-stiletto"}, 400, "Not enough cash")
 	c.errorFor("POST", "/api/garage/buy", map[string]any{"carId": "aurion-wraith"}, 400, "coming soon")
 	c.errorFor("POST", "/api/garage/cosmetic", map[string]any{"carId": game.StarterCarID, "slot": "finish", "value": "chrome"}, 400, "gems")
@@ -146,12 +152,10 @@ func TestDevPlayerFlow(t *testing.T) {
 	if me.Stars != 4 || me.ActiveCarID != game.HighEndCarID {
 		t.Fatalf("after buying the hypercar: stars %d, active %s", me.Stars, me.ActiveCarID)
 	}
-	for _, slot := range []string{"engine", "turbo", "transmission", "tires", "suspension", "brakes", "nitro"} {
-		for range game.MaxLevel {
-			c.must("POST", "/api/garage/upgrade", map[string]any{"carId": game.HighEndCarID, "slot": slot}, &me)
-		}
+	for _, part := range []string{"engine-big-elite", "turbo-quick-elite", "transmission-long-elite", "tires-slick-elite", "suspension-drift-elite", "brakes-disc-elite", "nitro-shot-elite"} {
+		c.must("POST", "/api/garage/part", map[string]any{"carId": game.HighEndCarID, "part": part}, &me)
 	}
-	c.errorFor("POST", "/api/garage/upgrade", map[string]any{"carId": game.HighEndCarID, "slot": "nitro"}, 400, "fully upgraded")
+	c.errorFor("POST", "/api/garage/part", map[string]any{"carId": game.HighEndCarID, "part": "nitro-warp"}, 400, "Unknown part")
 	if me.BestPR != 500 || me.Stars != 4 {
 		t.Fatalf("maxed hypercar: PR %d stars %d", me.BestPR, me.Stars)
 	}

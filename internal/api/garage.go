@@ -16,13 +16,13 @@ type mePlayer struct {
 }
 
 type ownedCar struct {
-	CarID     string                            `json:"carId"`
-	Upgrades  game.Upgrades                     `json:"upgrades"`
-	Cosmetics game.Cosmetics                    `json:"cosmetics"`
-	Owned     []string                          `json:"ownedCosmetics"`
-	PR        int                               `json:"pr"`
-	Stats     game.CarStats                     `json:"stats"`
-	Next      map[string]*game.UpgradeLevelInfo `json:"next"`
+	CarID     string                    `json:"carId"`
+	Fitted    game.Build                `json:"fitted"`
+	Cosmetics game.Cosmetics            `json:"cosmetics"`
+	Owned     []string                  `json:"ownedCosmetics"`
+	PR        int                       `json:"pr"`
+	Stats     game.CarStats             `json:"stats"`
+	Shop      map[string]game.PartOffer `json:"shop,omitempty"` // only for the car in use
 }
 
 type me struct {
@@ -51,11 +51,9 @@ func buildMe(p *store.Player) me {
 	}
 	for _, cs := range pr.Cars {
 		def, _ := game.Car(cs.CarID)
-		oc := ownedCar{CarID: cs.CarID, Upgrades: cs.Upgrades, Cosmetics: cs.Cosmetics, Owned: cs.Owned, PR: game.PR(def, cs.Upgrades),
-			Stats: game.Stats(def, cs.Upgrades), Next: map[string]*game.UpgradeLevelInfo{}}
-		for _, info := range game.Get().UpgradeSlots {
-			slot, _ := game.ParseSlot(info.Slot)
-			oc.Next[info.Slot] = game.NextUpgrade(def, cs.Upgrades, slot)
+		oc := ownedCar{CarID: cs.CarID, Fitted: cs.Fitted, Cosmetics: cs.Cosmetics, Owned: cs.Owned, PR: game.PR(def, cs.Fitted.Grades()), Stats: game.Stats(def, cs.Fitted)}
+		if cs.CarID == pr.ActiveCar {
+			oc.Shop = cs.Shop()
 		}
 		m.Cars = append(m.Cars, oc)
 	}
@@ -86,9 +84,11 @@ func (s *Server) mutate(w http.ResponseWriter, r *http.Request, p *store.Player,
 }
 
 type carBody struct {
-	CarID string `json:"carId"`
-	Slot  string `json:"slot"`
-	Value any    `json:"value"`
+	CarID   string `json:"carId"`
+	Slot    string `json:"slot"`
+	Part    string `json:"part"`
+	TradeIn bool   `json:"tradeIn"`
+	Value   any    `json:"value"`
 }
 
 func (s *Server) garageSelect(w http.ResponseWriter, r *http.Request, p *store.Player) {
@@ -105,17 +105,18 @@ func (s *Server) garageBuy(w http.ResponseWriter, r *http.Request, p *store.Play
 	}
 }
 
-func (s *Server) garageUpgrade(w http.ResponseWriter, r *http.Request, p *store.Player) {
+func (s *Server) garagePart(w http.ResponseWriter, r *http.Request, p *store.Player) {
 	var b carBody
-	if !decode(w, r, &b) {
-		return
+	if decode(w, r, &b) {
+		s.mutate(w, r, p, func(pr *game.Profile) error { return pr.FitPart(b.CarID, b.Part, b.TradeIn) })
 	}
-	slot, ok := game.ParseSlot(b.Slot)
-	if !ok {
-		writeError(w, http.StatusBadRequest, "Unknown upgrade slot")
-		return
+}
+
+func (s *Server) garageSell(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	var b carBody
+	if decode(w, r, &b) {
+		s.mutate(w, r, p, func(pr *game.Profile) error { return pr.SellPart(b.CarID, b.Part) })
 	}
-	s.mutate(w, r, p, func(pr *game.Profile) error { return pr.Upgrade(b.CarID, slot) })
 }
 
 func (s *Server) garageCosmetic(w http.ResponseWriter, r *http.Request, p *store.Player) {

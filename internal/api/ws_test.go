@@ -107,7 +107,7 @@ func TestMultiplayerFlow(t *testing.T) {
 	// A change in the garage shows up in the lobby.
 	garage := e.client(t)
 	garage.must("POST", "/api/dev/login", map[string]any{"name": "Ben"}, nil)
-	garage.must("POST", "/api/garage/upgrade", map[string]any{"carId": game.StarterCarID, "slot": "engine"}, nil)
+	garage.must("POST", "/api/garage/part", map[string]any{"carId": game.StarterCarID, "part": "engine-street"}, nil)
 	for {
 		l := field[mp.LobbyInfo](t, ben.expect("lobby"), "lobby")
 		if len(l.Players) == 2 && l.Players[1].PR > 100 {

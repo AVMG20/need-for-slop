@@ -10,7 +10,7 @@
 .wallet .w { display: flex; align-items: center; gap: .4375rem; height: 2.5rem; padding: 0 .875rem; border-radius: var(--r); font-stretch: var(--w-tight); font-weight: 800; font-size: 1.375rem; line-height: 1; }
 .wallet button.w:hover { background: var(--tile-2); }
 .wallet .money { color: var(--money); font-size: 1.625rem; }
-.wallet .gems .ico { color: #6fb0ff; font-size: 1.125rem; }
+.wallet .power { padding: 0 .5rem; } .wallet .power .pr { font-size: 1.375rem; height: 1.625em; }
 .wallet .stars { display: flex; gap: .125rem; } .wallet .stars .ico { font-size: 1rem; color: var(--tile-2); } .wallet .stars .on { color: var(--text); }
 .wallet .set { padding: 0 .625rem; } .wallet .set .ico { font-size: 1.25rem; }
 .boost { margin-right: .5rem; }

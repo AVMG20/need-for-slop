@@ -1,10 +1,10 @@
 // The bar on top: where you are, what you have.
 import { countUp, fmtCash, fmtNum, h, plural, svg } from './dom'
+import { pr } from './kit'
 import { icon, type IconName } from './art/icons'
 import { wordmark } from './art/logo'
 import { go, onNav, screen, type ScreenName } from './nav'
-import { catalog, me, store, subscribe } from './state'
-import { openGemShop } from './gemshop'
+import { activeCar, carDef, catalog, me, store, subscribe } from './state'
 import { openSettings } from './settingsDialog'
 import { openDialog } from './dialog'
 import { plusGems } from './copy'
@@ -19,8 +19,9 @@ export function stepTab(step: 1 | -1): void {
 
 export function buildBar(): HTMLElement {
     const tabs = TABS.map(t => h('button', { onclick: () => void go(t.id), dataset: { tab: t.id } }, icon(t.icon), h('span', t.name)))
-    const cashEl = h('b', fmtCash(me().cash)), gemEl = h('b', fmtNum(me().player.gems)), stars = h('span.stars'), boost = h('span.tag.money.boost')
+    const cashEl = h('b', fmtCash(me().cash)), plate = pr(activeCar().pr), prEl = plate.querySelector('b')!, stars = h('span.stars'), boost = h('span.tag.money.boost')
     const lobbyBtn = h('button.btn.hot.sm.lobby-chip', { onclick: () => void go('lobby') })
+    const prBtn = h('button.w.power', { onclick: () => void go('garage') }, plate)
     const el = h('header.bar',
         h('button.logo', { 'aria-label': 'Need for Slop, to the map', onclick: () => void go('map') }, svg(wordmark())),
         h('nav', { 'aria-label': 'Main' }, tabs),
@@ -28,15 +29,20 @@ export function buildBar(): HTMLElement {
         h('div.wallet',
             boost,
             h('span.w.money', { title: 'Cash' }, cashEl),
-            h('button.w.gems', { title: 'Gems: open the gem shop', onclick: () => openGemShop() }, icon('gem'), gemEl),
+            prBtn,
             h('button.w.rank', { title: 'Star level', onclick: openStars }, stars),
             h('button.w.set', { 'aria-label': 'Settings', onclick: openSettings }, icon('gear'))))
 
-    let shown = me().cash, stop = () => {}
+    let shown = me().cash, stop = () => {}, shownPR = activeCar().pr, stopPR = () => {}
     const render = () => {
         const m = me()
         if (m.cash !== shown) { stop(); stop = countUp(cashEl, shown, m.cash, 700, fmtCash); shown = m.cash }
-        gemEl.textContent = fmtNum(m.player.gems)
+        const car = activeCar()
+        if (car.pr !== shownPR) {
+            stopPR(); stopPR = countUp(prEl, shownPR, car.pr, 500, n => fmtNum(Math.round(n))); shownPR = car.pr
+            plate.classList.remove('jump'); void plate.offsetWidth; plate.classList.add('jump')
+        }
+        prBtn.title = `Power rating of your ${carDef(car.carId)?.name ?? 'car'}: to the garage`
         stars.replaceChildren(...catalog().stars.map((_, i) => icon('star', i < m.stars ? 'on' : '')))
         boost.style.display = m.boostRacesLeft ? '' : 'none'
         boost.textContent = `2x cash, ${plural(m.boostRacesLeft, 'race')}`

@@ -49,18 +49,21 @@ export function slider(o: { min: number, max: number, step: number, value: numbe
 interface StatDef { name: string, get: (s: CarStats) => number, min: number, max: number, fmt: (v: number) => string }
 // Ranges cover the whole catalog, from the slowest starter to the fastest car fully upgraded.
 export const STATS: StatDef[] = [
-    { name: 'Top speed', get: s => s.topSpeed, min: 130, max: 385, fmt: v => `${Math.round(v)} km/h` },
-    { name: '0 to 100', get: s => -s.accel, min: -8.6, max: -1.8, fmt: v => `${(-v).toFixed(1)} s` },
-    { name: 'Handling', get: s => s.handling * .5 + (s.grip - .7) * .5, min: .22, max: 1.06, fmt: v => (v * 100 / 1.06).toFixed(0) },
-    { name: 'Braking', get: s => s.braking, min: .6, max: 1.55, fmt: v => `${v.toFixed(2)} g` },
-    { name: 'Nitro', get: s => s.nitro, min: 1.2, max: 6.3, fmt: v => `${v.toFixed(1)} s` },
+    { name: 'Top speed', get: s => s.topSpeed, min: 130, max: 430, fmt: v => `${Math.round(v)} km/h` },
+    { name: '0 to 100', get: s => -s.accel, min: -8.6, max: -1.5, fmt: v => `${(-v).toFixed(2)} s` },
+    { name: 'Handling', get: s => s.handling * .5 + (s.grip - .7) * .5, min: .22, max: 1.16, fmt: v => (v * 100 / 1.06).toFixed(0) },
+    { name: 'Braking', get: s => s.braking, min: .6, max: 1.8, fmt: v => `${v.toFixed(2)} g` },
+    { name: 'Drift', get: s => s.driftiness, min: 0, max: 1, fmt: v => (v * 100).toFixed(0) },
+    { name: 'Nitro time', get: s => s.nitro, min: 1.2, max: 7.6, fmt: v => `${v.toFixed(1)} s` },
+    { name: 'Nitro push', get: s => s.kick || 1, min: .4, max: 1.4, fmt: v => `${Math.round(v * 100)}%` },
 ]
 const at = (d: StatDef, v: number) => clamp((v - d.min) / (d.max - d.min), .02, 1)
 
 export interface StatBars { el: HTMLElement, set(now: CarStats, next?: CarStats | null, mark?: CarStats | null): void }
-/** Bars for `now`; `next` shows what they become (green gain, red loss), `mark` draws a line for another car. */
-export function statBars(): StatBars {
-    const rows = STATS.map(d => {
+/** Bars for `now`; `next` shows what they become (green gain, red loss), `mark` draws a line for another car. `only` picks
+ * the ones to show. */
+export function statBars(only?: (d: StatDef) => boolean): StatBars {
+    const rows = STATS.filter(only ?? (() => true)).map(d => {
         const next = h('i.next'), now = h('i.now'), mark = h('i.mark'), v = h('span.v')
         return { d, next, now, mark, v, el: h('div.stat', h('span.n', d.name), v, h('div.track', next, now, mark)) }
     })
@@ -85,5 +88,5 @@ export function statBars(): StatBars {
     }
 }
 
-/** Level pips, 5 per slot. */
-export const pips = (level: number, next = false): HTMLElement => h('span.pips', Array.from({ length: 5 }, (_, i) => h('i', { class: i < level ? 'on' : next && i === level ? 'next' : '' })))
+/** Grade pips, 4 per slot. */
+export const pips = (level: number, next = false): HTMLElement => h('span.pips', Array.from({ length: 4 }, (_, i) => h('i', { class: i < level ? 'on' : next && i === level ? 'next' : '' })))

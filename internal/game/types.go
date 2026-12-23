@@ -3,7 +3,6 @@
 package game
 
 import (
-	"encoding/json"
 	"fmt"
 	"math/rand/v2"
 )
@@ -45,47 +44,6 @@ func ParseSlot(name string) (Slot, bool) {
 	return 0, false
 }
 
-// MaxLevel is the top upgrade level (Elite).
-const MaxLevel = 5
-
-var LevelNames = [MaxLevel + 1]string{"Stock", "Street", "Sport", "Race", "Pro", "Elite"}
-
-// Upgrades holds the level 0..5 of each slot; JSON is an object keyed by slot name.
-type Upgrades [numSlots]int
-
-func (u Upgrades) MarshalJSON() ([]byte, error) {
-	m := make(map[string]int, numSlots)
-	for i, lvl := range u {
-		m[slotNames[i]] = lvl
-	}
-	return json.Marshal(m)
-}
-
-func (u *Upgrades) UnmarshalJSON(b []byte) error {
-	var m map[string]int
-	if err := json.Unmarshal(b, &m); err != nil {
-		return err
-	}
-	*u = Upgrades{}
-	for k, v := range m {
-		s, ok := ParseSlot(k)
-		if !ok {
-			return fmt.Errorf("unknown upgrade slot %q", k)
-		}
-		u[s] = v
-	}
-	return nil
-}
-
-func (u Upgrades) Maxed() bool {
-	for _, lvl := range u {
-		if lvl < MaxLevel {
-			return false
-		}
-	}
-	return true
-}
-
 type CarStats struct {
 	TopSpeed   float64 `json:"topSpeed"`
 	Accel      float64 `json:"accel"`
@@ -94,7 +52,8 @@ type CarStats struct {
 	Handling   float64 `json:"handling"`
 	Driftiness float64 `json:"driftiness"`
 	Mass       float64 `json:"mass"`
-	Nitro      float64 `json:"nitro"`
+	Nitro      float64 `json:"nitro"`          // seconds a full tank lasts
+	Kick       float64 `json:"kick,omitempty"` // how hard nitro pushes; 0 is the normal 1
 	Drive      string  `json:"drive"`
 }
 
@@ -162,15 +121,7 @@ type CarDef struct {
 	StockStats       CarStats  `json:"stockStats"`
 	MaxStats         CarStats  `json:"maxStats"`
 
-	upgradeBudget int64 // total cash to take every slot from Stock to Elite
-}
-
-type UpgradeLevelInfo struct {
-	Level      int      `json:"level"`
-	Name       string   `json:"name"`
-	Cost       int64    `json:"cost"`
-	PRAfter    int      `json:"prAfter"`
-	StatsAfter CarStats `json:"statsAfter"`
+	upgradeBudget int64 // scales the price of parts, see PartPrice
 }
 
 // Level is one event on a track: how fast the rivals' cars are and how well they are driven (0..1).
@@ -216,9 +167,10 @@ type StarDef struct {
 }
 
 type UpgradeSlotInfo struct {
-	Slot        string `json:"slot"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
+	Slot        string  `json:"slot"`
+	Name        string  `json:"name"`
+	Description string  `json:"description"`
+	Parts       []*Part `json:"parts"`
 }
 
 type RewardRules struct {

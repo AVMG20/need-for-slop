@@ -29,7 +29,7 @@
 
 /* ---- the row of tiles */
 .dock { position: absolute; inset: auto 0 0; transition: transform var(--mid) var(--out); }
-.dock-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0 var(--edge); margin-bottom: .5rem; } .dock-head .seg { background: var(--panel); }
+.dock-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0 var(--edge); margin-bottom: .5rem; } .dock-head .seg { background: var(--panel); } .dealer .dock-head { justify-content: flex-start; } .dock-end { display: flex; flex-direction: row-reverse; align-items: center; gap: .875rem; } .dock-end .ico { color: #6fb0ff; }
 .crumb { padding: 0 var(--edge); min-height: 2.75rem; } .crumb button { display: inline-flex; align-items: center; gap: .5rem; height: 2.5rem; margin-left: -.5rem; padding: 0 .75rem 0 .375rem; border-radius: var(--r); } .crumb button:hover { background: var(--tile-2); } .crumb .ico { font-size: 1.125rem; }
 .dock .row { display: flex; align-items: stretch; gap: .5rem; padding: .25rem var(--edge) .25rem; height: 9.5rem; }
 .garage[data-room=hub] .row { height: 10.5rem; }
@@ -43,8 +43,22 @@
 .card:hover { background: rgba(48, 54, 64, .92); } .card:hover .art, .card:hover > svg, .card:hover .thumb { transform: scale(1.08); }
 .card[aria-pressed=true] { background: var(--text); color: var(--black); --b: #b9b6ad; --w: #f6f3ec; } .card[aria-pressed=true] .card-price { color: #6b5200; } .card[aria-pressed=true] .card-price.short { color: #6a6f76; }
 .card::after { content: ''; position: absolute; inset: auto 0 0; height: .25rem; border-radius: 0 0 var(--r) var(--r); background: var(--hot); transform: scaleX(0); transition: transform var(--mid) var(--out); } .card[aria-pressed=true]::after, .card.big:hover::after, html[data-input='keys'] .card.big:focus::after { transform: none; }
-.part .card-name { grid-column: 1 / -1; } .part .pips { grid-column: 2; grid-row: 3; align-self: center; } .part .card-price { grid-column: 1; grid-row: 3; } .part .pips i { width: .5625rem; height: .375rem; background: var(--tile-2); } .part .pips .on { background: var(--text); } .part .pips .next { background: var(--hot); }
-.part[aria-pressed=true] .pips i { background: #cfcabd; } .part[aria-pressed=true] .pips .on { background: var(--black); } .part[aria-pressed=true] .pips .next { background: var(--hot); }
+.part .card-name { grid-column: 1; } .part .pips { grid-column: 2; align-self: center; } .part .pips i { width: .5625rem; height: .375rem; background: var(--tile-2); } .part .pips .on { background: var(--text); } .part .pips .next { background: var(--hot); }
+.card-sub { grid-column: 1 / -1; font-stretch: var(--w-narrow); font-weight: 600; font-size: .9375rem; line-height: 1; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* the shelf: all parts of one slot */
+.bench .dock { pointer-events: none; } .bench .dock > :not(.crumb), .bench .crumb > * { pointer-events: auto; } .garage[data-room=shelf] .side { max-height: calc(100% - 17.25rem); }
+.garage[data-room=shelf] .pr-step { margin-top: .75rem; } .garage[data-room=shelf] .grow { min-height: .875rem; } .garage[data-room=shelf] .stats { gap: .4375rem; margin-top: .625rem; } .garage[data-room=shelf] .side { padding-block: .875rem; } .garage[data-room=shelf] .side .lg { min-height: 3.5rem; } .garage[data-room=shelf] .pr-step .pr { font-size: 1.25rem; } .traits .plain { color: var(--dim); } .traits .plain::before { display: none; }
+.shelf[aria-pressed=true] .traits .plain { color: #6a6f76; }
+.garage[data-room=shelf] .row { height: 12.25rem; }
+.shelf { grid-template-rows: 1fr auto auto 2.125rem auto; row-gap: .1875rem; flex-basis: 10.25rem; padding: .625rem .75rem .6875rem; } .shelf .art { width: 3.5rem; height: 3.5rem; justify-self: start; } .shelf .card-name, .shelf .card-grade { grid-column: 1 / -1; white-space: nowrap; }
+.shelf .in-use { left: auto; right: .5rem; top: .5rem; font-size: .75rem; }
+.card-grade { min-height: .875rem; font-stretch: var(--w-narrow); font-weight: 720; font-size: .875rem; line-height: 1; color: var(--a); } .shelf[aria-pressed=true] .card-grade { color: color-mix(in srgb, var(--a) 72%, #000); }
+.traits { grid-column: 1 / -1; align-self: start; display: flex; flex-wrap: wrap; gap: .125rem .5rem; font-stretch: var(--w-tight); font-weight: 640; font-size: .875rem; line-height: 1; } .traits span { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; }
+.traits span::before { content: ''; border: .25rem solid transparent; } .traits .up { color: var(--go); } .traits .up::before { border-bottom-color: currentColor; margin-top: -.25rem; } .traits .down { color: var(--bad); } .traits .down::before { border-top-color: currentColor; margin-top: .25rem; }
+.shelf[aria-pressed=true] .traits .up { color: var(--go-2); } .shelf[aria-pressed=true] .traits .down { color: #c2331f; }
+.shelf .card-price { min-height: 1rem; } .grade-start { margin-left: .625rem; }
+.levels .grade { color: var(--a); } .pr-step .pr.down { background: #a83224; color: #fff; } .pr-step .same { font-stretch: var(--w-narrow); font-weight: 600; } .side .trade { margin-top: .5rem; }
 
 /* big choices */
 .big { flex: 0 1 15rem; grid-template: 1fr auto auto / 1fr; row-gap: .375rem; padding: 1rem 1.125rem 1.125rem; } .big > .ico { align-self: start; font-size: 2.25rem; } .big .note { font-size: .9375rem; line-height: 1.1; color: var(--dim); font-stretch: var(--w-narrow); font-weight: 600; } .big .note.hot { color: var(--money); }

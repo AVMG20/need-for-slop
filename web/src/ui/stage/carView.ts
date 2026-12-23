@@ -106,7 +106,7 @@ export class CarView implements View {
         if (this.spec) this.goal = shotFor(name, this.spec.visual)
     }
     /** The part on the trolley: a slot and the level it would get. */
-    showPart(slot: string | null, level = 0): void { this.part?.show(slot, level) }
+    showPart(slot: string | null, part?: { kind: string, grade: number }): void { this.part?.show(slot, part?.kind ?? 'stock', part?.grade ?? 0) }
     /** The wall of the showroom. */
     brand(maker: string, tier: Tier): void { this.showroom?.brand(maker, tier) }
     /** Start the next entrance from the side, so arriving on the screen is a camera move. */

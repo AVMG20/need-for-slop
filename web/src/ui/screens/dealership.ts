@@ -1,4 +1,5 @@
 // The dealership: every car in the game, six for sale, the rest under their covers.
+import { openGemShop } from '../gemshop'
 import type { CarDef, Tier } from '../../shared/types'
 import { api } from '../../net/api'
 import { fill, fmtCash, h, rem, sleep } from '../dom'
@@ -27,7 +28,7 @@ export function dealershipScreen(arg?: unknown): Screen {
     const title = h('div.title-box'), side = h('aside.side'), row = h('div.row.scroll-x')
     const filter = seg<Tier>(TIERS.map(t => ({ id: t, label: [art(classBadge(t), 'art badge'), TIER_NAMES[t]] })), sel.tier, t => { scrollTo(t); const c = cars.find(x => x.tier === t)!; pick(c) })
     const count = h('p.dim')
-    const el = h('section.bench.dealer', title, side, h('div.dock', h('div.dock-head', filter, count), row, hints(['select', 'back', 'look'], { back: () => void go('map', {}) })))
+    const el = h('section.bench.dealer', title, side, h('div.dock', h('div.dock-head', filter, h('div.dock-end', count, h('button.btn.sm.soft', { onclick: () => openGemShop() }, icon('gem'), 'Gem shop'))), row, hints(['select', 'back', 'look'], { back: () => void go('map', {}) })))
     row.addEventListener('wheel', e => { if (!e.deltaX) row.scrollLeft += e.deltaY }, { passive: true })
 
     const cards = new Map<string, HTMLElement>()
@@ -75,7 +76,7 @@ export function dealershipScreen(arg?: unknown): Screen {
                 h('ul.fitted', h('li', h('span.dim', 'Class'), h('b', className(c))), h('li', h('span.dim', 'Power rating'), h('b', `${c.basePR} to ${c.maxPR}`)), h('li', h('span.dim', 'Drive'), h('b', DRIVE[c.stockStats.drive]))),
                 h('div.grow'), h('p.dim', 'Not for sale yet. It will show up here when it lands in Solara Bay.'))
         } else {
-            const bars = statBars(), same = c.id === my.carId, now = mine?.stats ?? c.stockStats
+            const bars = statBars(d => !d.name.startsWith('Nitro')), same = c.id === my.carId, now = mine?.stats ?? c.stockStats
             bars.set(now, null, same ? null : my.stats)
             const short = c.price - me().cash
             fill(side, h('header.side-head', h('h2.d3', mine ? 'In your garage' : fmtCash(c.price)), h('p.levels', h('span', DRIVE[c.stockStats.drive]))),

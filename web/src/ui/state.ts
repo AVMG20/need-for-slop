@@ -1,5 +1,5 @@
 // What the server told us. Never computes game numbers itself.
-import type { Catalog, CarDef, LobbyInfo, Me, OwnedCar, RaceTime, Tier, TrackMeta } from '../shared/types'
+import type { Catalog, CarDef, LobbyInfo, Me, OwnedCar, RaceTime, Tier, TrackMeta, Part, UpgradeSlot } from '../shared/types'
 import type { AppSocket } from '../net/socket'
 import type { Config } from '../net/api'
 import { TRACKS, type TrackGeo } from '../shared/world'
@@ -45,6 +45,21 @@ export const catalog = (): Catalog => store.catalog!
 export const carDef = (id: string): CarDef | undefined => store.catalog?.cars.find(c => c.id === id)
 export const owned = (id: string): OwnedCar | undefined => store.me?.cars.find(c => c.carId === id)
 export const activeCar = (): OwnedCar => owned(me().activeCarId) ?? me().cars[0]
+/** The part in a slot of the car in use. */
+export const fittedPart = (slot: UpgradeSlot, car = activeCar()): Part => { const all = catalog().upgradeSlots.find(s => s.slot === slot)!.parts; return all.find(p => p.id === car.fitted[slot]) ?? all[0] }
+/** What the parts on a car make of it together. */
+export function buildName(car = activeCar()): string {
+    const sum = (k: 'speed' | 'accel' | 'handling' | 'drift') => catalog().upgradeSlots.reduce((n, s) => n + (fittedPart(s.slot, car).tilt[k] ?? 0), 0)
+    const [name, much] = ([['Top speed build', sum('speed') / .17], ['Launch build', sum('accel') / .25], ['Corner build', sum('handling') / .09], ['Drift build', sum('drift') / .27]] as [string, number][]).sort((a, b) => b[1] - a[1])[0]
+    return much > .34 ? name : catalog().upgradeSlots.some(s => fittedPart(s.slot, car).grade) ? 'All-rounder' : 'Factory spec'
+}
+/** What you pay for a part when you trade in the one it replaces. */
+export function tradePrice(slot: UpgradeSlot, id: string): number {
+    const shop = activeCar().shop!
+    return shop[id].price - shop[activeCar().fitted[slot]].sell
+}
+/** The slots where you can pay for something better right now. */
+export const slotsInReach = (): UpgradeSlot[] => catalog().upgradeSlots.filter(s => { const now = fittedPart(s.slot).grade, shop = activeCar().shop; return !!shop && s.parts.some(p => p.grade > now && (shop[p.id].owned || tradePrice(s.slot, p.id) <= me().cash)) }).map(s => s.slot)
 export const trackMeta = (id: string): TrackMeta | undefined => store.catalog?.tracks.find(t => t.id === id)
 export const trackGeo = (id: string): TrackGeo | undefined => TRACKS.find(t => t.id === id)
 export const isUnlocked = (t: TrackMeta): boolean => !t.comingSoon && me().bestPR >= t.minPR

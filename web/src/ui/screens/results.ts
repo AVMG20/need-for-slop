@@ -1,13 +1,12 @@
 // After the race: the place, what it paid and why, and one click to the next one.
 import type { RaceStyle } from '../../shared/types'
 import { leaderboard } from '../event'
-import { UPGRADE_SLOTS } from '../../shared/types'
 import { countUp, fill, fmtCash, fmtNum, fmtTime, h, ordSuffix, svg } from '../dom'
 import { icon, type IconName } from '../art/icons'
 import { classBadge, medal } from '../art/posters'
 import { art } from '../kit'
 import { go, type Screen } from '../nav'
-import { activeCar, carDef, catalog, isUnlocked, me, owned, store, suggestedTrack, trackColor, trackGeo, trackMeta } from '../state'
+import { activeCar, carDef, catalog, isUnlocked, me, owned, slotsInReach, store, suggestedTrack, trackColor, trackGeo, trackMeta } from '../state'
 import { sfx } from '../sfx'
 import { confetti } from '../confetti'
 import { starMoment } from '../starMoment'
@@ -106,9 +105,9 @@ function styleRows(s: RaceStyle | undefined): { icon: IconName, name: string, va
 /** What comes next: a better car, else the next event, else the next star. */
 function drawGoal(box: HTMLElement, before: number, lost: boolean): void {
     // lost with money for parts in your pocket: that is the way forward
-    const car0 = activeCar(), parts = UPGRADE_SLOTS.filter(s => car0.next[s] && car0.next[s]!.cost <= me().cash).length
+    const parts = slotsInReach().length
     if (lost && parts) {
-        fill(box, icon('tune'), h('div', h('span.t2', 'Make your car faster'), h('span.small.dim', `You can afford ${parts} ${parts === 1 ? 'upgrade' : 'upgrades'} right now.`)), h('button.btn.soft', { onclick: () => void go('garage') }, 'Upgrade'))
+        fill(box, icon('tune'), h('div', h('span.t2', 'Make your car faster'), h('span.small.dim', 'You can pay for better parts right now.')), h('button.btn.soft', { onclick: () => void go('garage') }, 'To the garage'))
         return
     }
     // the next step up, not a car that is slower than what you have
@@ -128,6 +127,6 @@ function drawGoal(box: HTMLElement, before: number, lost: boolean): void {
     }
 }
 function garageButton(): HTMLElement {
-    const c = activeCar(), can = UPGRADE_SLOTS.filter(s => c.next[s] && c.next[s]!.cost <= me().cash).length
-    return h('button.btn.soft', { onclick: () => void go('garage') }, icon('tune'), 'Garage', can ? h('span.count', { title: 'Upgrades you can afford' }, String(can)) : null)
+    const can = slotsInReach().length
+    return h('button.btn.soft', { onclick: () => void go('garage') }, icon('tune'), 'Garage', can ? h('span.count', { title: 'Slots with a better part you can afford' }, String(can)) : null)
 }

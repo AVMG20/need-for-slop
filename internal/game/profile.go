@@ -8,9 +8,12 @@ import (
 // CarState is a car the player owns.
 type CarState struct {
 	CarID     string    `json:"carId"`
-	Upgrades  Upgrades  `json:"upgrades"`
+	Fitted    Build     `json:"fitted"`
+	Parts     []string  `json:"parts"` // ids of the parts bought for this car
 	Cosmetics Cosmetics `json:"cosmetics"`
 	Owned     []string  `json:"owned"` // cosmetic keys bought with cash for this car
+
+	Levels map[string]int `json:"upgrades,omitempty"` // saves from before there were parts, see fromLevels
 }
 
 // Profile is a player's persisted game state. Every mutation goes through its methods.
@@ -35,7 +38,7 @@ func NewProfile() *Profile {
 	return &Profile{
 		Cash:      StartCash,
 		ActiveCar: StarterCarID,
-		Cars:      []*CarState{{CarID: StarterCarID, Cosmetics: starter.DefaultCosmetics, Owned: []string{}}},
+		Cars:      []*CarState{{CarID: StarterCarID, Cosmetics: starter.DefaultCosmetics, Parts: []string{}, Owned: []string{}}},
 		Unlocked:  []string{},
 		Records:   map[string]int64{},
 		Beaten:    map[string]int{},
@@ -63,14 +66,14 @@ func (p *Profile) Active() (*CarState, *CarDef) {
 
 func (p *Profile) ActivePR() int {
 	cs, def := p.Active()
-	return PR(def, cs.Upgrades)
+	return PR(def, cs.Fitted.Grades())
 }
 
 func (p *Profile) BestPR() int {
 	best := 0
 	for _, cs := range p.Cars {
 		def, _ := Car(cs.CarID)
-		best = max(best, PR(def, cs.Upgrades))
+		best = max(best, PR(def, cs.Fitted.Grades()))
 	}
 	return best
 }
@@ -105,25 +108,8 @@ func (p *Profile) Buy(carID string) error {
 	if err := p.spend(def.Price); err != nil {
 		return err
 	}
-	p.Cars = append(p.Cars, &CarState{CarID: carID, Cosmetics: def.DefaultCosmetics, Owned: []string{}})
+	p.Cars = append(p.Cars, &CarState{CarID: carID, Cosmetics: def.DefaultCosmetics, Parts: []string{}, Owned: []string{}})
 	p.ActiveCar = carID
-	return nil
-}
-
-// Upgrade buys the next level of slot on carID.
-func (p *Profile) Upgrade(carID string, slot Slot) error {
-	cs := p.Car(carID)
-	if cs == nil {
-		return UserError("You don't own that car")
-	}
-	if cs.Upgrades[slot] >= MaxLevel {
-		return UserError("Already fully upgraded")
-	}
-	def, _ := Car(carID)
-	if err := p.spend(UpgradeCost(def, slot, cs.Upgrades[slot]+1)); err != nil {
-		return err
-	}
-	cs.Upgrades[slot]++
 	return nil
 }
 
@@ -393,7 +379,7 @@ func (p *Profile) computeStars() int {
 		best >= 200,
 		best >= 300,
 		high != nil,
-		high != nil && high.Upgrades.Maxed() && p.BestWinPower >= 480,
+		high != nil && high.Fitted.Maxed() && p.BestWinPower >= 480,
 	}
 	n := 0
 	for _, ok := range conds {
@@ -419,6 +405,6 @@ func (p *Profile) Racer(id, name string) RacerSpec {
 	cs, def := p.Active()
 	return RacerSpec{
 		ID: id, Name: name,
-		Car: RacerCar{CarID: def.ID, Visual: def.Visual, Cosmetics: cs.Cosmetics, Stats: Stats(def, cs.Upgrades), PR: PR(def, cs.Upgrades)},
+		Car: RacerCar{CarID: def.ID, Visual: def.Visual, Cosmetics: cs.Cosmetics, Stats: Stats(def, cs.Fitted), PR: PR(def, cs.Fitted.Grades())},
 	}
 }

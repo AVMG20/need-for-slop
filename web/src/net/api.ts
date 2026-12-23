@@ -1,5 +1,5 @@
 // Typed HTTP client for the Need for Slop server (docs/DESIGN.md "HTTP API"). Errors become toasts unless `quiet`.
-import type { BestTime, Catalog, GhostTime, Me, Quote, RaceReward, RaceSetup, RaceTime, UpgradeSlot, CosmeticSlot } from '../shared/types'
+import type { BestTime, Catalog, GhostTime, Me, Quote, RaceReward, RaceSetup, RaceTime, CosmeticSlot } from '../shared/types'
 
 export class ApiError extends Error {
     constructor(readonly status: number, message: string) { super(message) }
@@ -58,7 +58,9 @@ export const api = {
     me: (opts?: CallOpts) => call<Me>('GET', '/api/me', undefined, opts),
     select: (carId: string) => call<Me>('POST', '/api/garage/select', { carId }),
     buyCar: (carId: string) => call<Me>('POST', '/api/garage/buy', { carId }),
-    upgrade: (carId: string, slot: UpgradeSlot) => call<Me>('POST', '/api/garage/upgrade', { carId, slot }),
+    /** Buys the part if you do not have it; tradeIn sells the one it replaces. */
+    fitPart: (carId: string, part: string, tradeIn = false) => call<Me>('POST', '/api/garage/part', { carId, part, tradeIn }),
+    sellPart: (carId: string, part: string) => call<Me>('POST', '/api/garage/sell', { carId, part }),
     cosmetic: (carId: string, slot: CosmeticSlot, value: string | number | null) => call<Me>('POST', '/api/garage/cosmetic', { carId, slot, value }),
     quote: (track: string, power: number, time: RaceTime) => call<Quote>('GET', `/api/race/quote?track=${encodeURIComponent(track)}&power=${power}&time=${time}`, undefined, { quiet: true }),
     raceStart: (trackId: string, power: number, time: RaceTime) => call<RaceSetup>('POST', '/api/race/start', { trackId, power, time }),

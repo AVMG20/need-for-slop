@@ -18,6 +18,7 @@ export interface CarStats {
     driftiness: number    // 0..1, how easily the rear lets go (muscle high, super low)
     mass: number          // kg
     nitro: number         // seconds of full nitro
+    kick?: number         // how hard nitro pushes, 1 when absent
     drive: 'fwd' | 'rwd' | 'awd'
 }
 
@@ -79,24 +80,42 @@ export interface CarDef {
     maxStats: CarStats
 }
 
-export interface UpgradeLevelInfo {
-    level: number         // 1..5
-    name: string          // 'Street' | 'Sport' | 'Race' | 'Pro' | 'Elite'
-    cost: number
-    prAfter: number
-    statsAfter: CarStats
+/** What a kind of part does on top of its grade, as shares (0.04 = 4% better). Drift is added. */
+export interface Tilt { speed?: number, accel?: number, handling?: number, drift?: number, braking?: number, nitro?: number, kick?: number }
+
+/** One thing on the shelf of a slot. All parts of a grade are worth the same PR; the kind is a choice between strengths. */
+export interface Part {
+    id: string
+    kind: string          // 'stock', 'street' or one of the slot's own two kinds
+    name: string
+    grade: number         // 0..4
+    gradeName: string     // 'Stock' | 'Street' | 'Sport' | 'Race' | 'Elite'
+    description: string
+    good: string[] | null // names of the stats it is better at, for its grade
+    bad: string[] | null
+    tilt: Tilt
+}
+export interface UpgradeSlotInfo { slot: UpgradeSlot, name: string, description: string, parts: Part[] }
+
+/** A part as the owner of this car sees it. */
+export interface PartOffer {
+    price: number
+    sell: number          // what you get back for it
+    owned: boolean
+    pr: number            // what the car becomes with it
+    stats: CarStats
 }
 
 export interface OwnedCar {
     carId: string
-    upgrades: Record<UpgradeSlot, number>   // 0..5
+    fitted: Record<UpgradeSlot, string>     // part ids
     cosmetics: Cosmetics
     /** Cosmetic keys `${slot}:${value}` already paid for on this car. */
     ownedCosmetics: string[]
     pr: number
     stats: CarStats
-    /** Next level for each slot, null when maxed. */
-    next: Record<UpgradeSlot, UpgradeLevelInfo | null>
+    /** Every part for this car by id; only there for the car in use. */
+    shop?: Record<string, PartOffer>
 }
 
 /** One event on a track: `power` = PR of the rivals' cars, `skill` = how well they are driven. */
@@ -131,7 +150,7 @@ export interface StarDef { key: string, name: string, description: string }
 export interface Catalog {
     cars: CarDef[]
     tracks: TrackMeta[]
-    upgradeSlots: { slot: UpgradeSlot, name: string, description: string }[]
+    upgradeSlots: UpgradeSlotInfo[]
     cosmetics: CosmeticOption[]
     gemOffers: GemOffer[]
     stars: StarDef[]

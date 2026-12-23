@@ -75,7 +75,7 @@ func Manifest(publicURL string) []hub.Game {
 
 - **7 tracks** on one map: the harbor, downtown, a canyon jump, the coast and a mountain pass
 - **By day or by night**: night races pay more, but now and then the police is out
-- **6 cars** to buy and tune across 7 upgrade slots, from a $0 hatch to a 370 km/h hypercar
+- **6 cars** to buy and build your own way, with 49 parts per car, from a $0 hatch to a 370 km/h hypercar
 - Drifting, slipstream, nitro, shortcuts, and damage you can see and feel
 - **Multiplayer** with up to 6 players, AI fills the grid
 - Gems are optional: cash bundles, double-cash races and premium finishes. Everything is winnable with 0 gems.

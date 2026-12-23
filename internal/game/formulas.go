@@ -22,9 +22,6 @@ var PlaceFractions = []float64{1.0, 0.55, 0.35, 0.2, 0.18, 0.16, 0.15, 0.15}
 // prWeights is how much each slot contributes to PR; it sums to 1.
 var prWeights = [numSlots]float64{0.22, 0.18, 0.12, 0.16, 0.12, 0.08, 0.12}
 
-// levelCost is the relative price of reaching level 1..5 of a slot.
-var levelCost = [MaxLevel]float64{1, 1.6, 2.5, 3.8, 5.6}
-
 // Which slots drive each stat (relative weights).
 var (
 	speedSlots    = [numSlots]float64{Engine: 0.4, Turbo: 0.3, Transmission: 0.3}
@@ -33,26 +30,36 @@ var (
 	handlingSlots = [numSlots]float64{Suspension: 0.6, Tires: 0.4}
 	brakingSlots  = [numSlots]float64{Brakes: 0.7, Tires: 0.3}
 	nitroSlots    = [numSlots]float64{Nitro: 1}
+	driftSlots    = [numSlots]float64{Suspension: 1}
 )
 
-func progress(u Upgrades, weights [numSlots]float64) float64 {
+func progress(g Grades, weights [numSlots]float64) float64 {
 	sum, total := 0.0, 0.0
 	for i, w := range weights {
-		sum += w * float64(u[i]) / MaxLevel
+		sum += w * float64(g[i]) / float64(MaxGrade)
 		total += w
 	}
 	return sum / total
 }
 
-// PR is the car's power rating: basePR + (maxPR - basePR) × weighted upgrade progress.
-func PR(car *CarDef, u Upgrades) int {
-	return car.BasePR + int(math.Round(float64(car.MaxPR-car.BasePR)*progress(u, prWeights)))
+// PR is the car's power rating: basePR + (maxPR - basePR) × weighted progress of the grades.
+func PR(car *CarDef, g Grades) int {
+	return car.BasePR + int(math.Round(float64(car.MaxPR-car.BasePR)*progress(g, prWeights)))
 }
 
 func lerp(a, b, t float64) float64 { return a + (b-a)*t }
 
-// Stats interpolates stock → max stats per slot.
-func Stats(car *CarDef, u Upgrades) CarStats {
+// Stats are the car's figures with these parts: how good they are, and then what kind they are.
+func Stats(car *CarDef, b Build) CarStats {
+	var t Tilt
+	for s := range numSlots {
+		t = t.plus(b.Part(s).Tilt, 1)
+	}
+	return t.apply(evenStats(car, b.Grades()))
+}
+
+// evenStats interpolates stock → max stats per slot, for parts without a character.
+func evenStats(car *CarDef, u Grades) CarStats {
 	s, m := car.StockStats, car.MaxStats
 	overall := progress(u, prWeights)
 	return CarStats{
@@ -61,37 +68,10 @@ func Stats(car *CarDef, u Upgrades) CarStats {
 		Grip:       round(lerp(s.Grip, m.Grip, progress(u, gripSlots)), 3),
 		Braking:    round(lerp(s.Braking, m.Braking, progress(u, brakingSlots)), 3),
 		Handling:   round(lerp(s.Handling, m.Handling, progress(u, handlingSlots)), 3),
-		Driftiness: round(lerp(s.Driftiness, m.Driftiness, overall), 3),
+		Driftiness: round(lerp(s.Driftiness, m.Driftiness, progress(u, driftSlots)), 3),
 		Mass:       math.Round(lerp(s.Mass, m.Mass, overall)),
 		Nitro:      round(lerp(s.Nitro, m.Nitro, progress(u, nitroSlots)), 2),
 		Drive:      s.Drive,
-	}
-}
-
-// UpgradeCost is the price of taking slot to level (1..5) on car. Every slot gives the same PR per dollar at a
-// given level, and later levels cost more per PR, which is what makes buying the next car worthwhile.
-func UpgradeCost(car *CarDef, slot Slot, level int) int64 {
-	sum := 0.0
-	for _, c := range levelCost {
-		sum += c
-	}
-	cost := float64(car.upgradeBudget) * prWeights[slot] * levelCost[level-1] / sum
-	return max(50, roundTo(cost, 50))
-}
-
-// NextUpgrade describes the next level of slot, or nil when it is maxed.
-func NextUpgrade(car *CarDef, u Upgrades, slot Slot) *UpgradeLevelInfo {
-	if u[slot] >= MaxLevel {
-		return nil
-	}
-	next := u
-	next[slot]++
-	return &UpgradeLevelInfo{
-		Level:      next[slot],
-		Name:       LevelNames[next[slot]],
-		Cost:       UpgradeCost(car, slot, next[slot]),
-		PRAfter:    PR(car, next),
-		StatsAfter: Stats(car, next),
 	}
 }
 

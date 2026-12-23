@@ -16,7 +16,7 @@ type milestone struct {
 // one, goes on to the next round as soon as possible, wins 6 of
 // every 10 races and finishes 2nd or 3rd otherwise, and after each race spends greedily on the move with the
 // best PR per dollar. Buying a car counts as its whole path (price + all upgrades) towards its max PR.
-func simulate(at RaceTime, style int) (milestones []milestone, p *Profile, maxStall int) {
+func simulate(at RaceTime, style, leap int) (milestones []milestone, p *Profile, maxStall int) {
 	places := []int{1, 2, 1, 1, 3, 1, 2, 1, 3, 1}
 	p = NewProfile()
 	unlocked := map[string]bool{}
@@ -50,7 +50,7 @@ func simulate(at RaceTime, style int) (milestones []milestone, p *Profile, maxSt
 			}
 		}
 		p.ApplyRace(RaceResult{TrackID: track, Power: power, CarPR: pr, Place: places[(race-1)%len(places)], Finished: true, TimeMs: 1, Time: at, Style: style})
-		bought := shop(p)
+		bought := shop(p, leap)
 		for _, what := range bought {
 			note(race, what)
 		}
@@ -67,7 +67,7 @@ func simulate(at RaceTime, style int) (milestones []milestone, p *Profile, maxSt
 			note(race, "prestige")
 		}
 		checkUnlocks(race)
-		if high := p.Car(HighEndCarID); high != nil && high.Upgrades.Maxed() {
+		if high := p.Car(HighEndCarID); high != nil && high.Fitted.Maxed() {
 			note(race, "complete: "+HighEndCarID+" fully upgraded")
 			return milestones, p, maxStall
 		}
@@ -79,7 +79,7 @@ func raceBest(p *Profile) {
 	best, bestPR := p.ActiveCar, 0
 	for _, cs := range p.Cars {
 		def, _ := Car(cs.CarID)
-		if pr := PR(def, cs.Upgrades); pr > bestPR {
+		if pr := PR(def, cs.Fitted.Grades()); pr > bestPR {
 			best, bestPR = cs.CarID, pr
 		}
 	}
@@ -88,7 +88,8 @@ func raceBest(p *Profile) {
 
 // shop buys moves in order of PR per dollar until the best move is unaffordable (then it saves up).
 // Only the newest car is upgraded; a car purchase counts as its whole path towards its max PR.
-func shop(p *Profile) (bought []string) {
+// leap is how many grades at a time: 1 buys every step, more saves up for the better part.
+func shop(p *Profile, leap int) (bought []string) {
 	type move struct {
 		ratio float64
 		do    func() error
@@ -104,9 +105,10 @@ func shop(p *Profile) (bought []string) {
 		newest := p.Cars[len(p.Cars)-1]
 		def, _ := Car(newest.CarID)
 		for s := range numSlots {
-			if next := NextUpgrade(def, newest.Upgrades, s); next != nil {
-				gain := float64(next.PRAfter - PR(def, newest.Upgrades))
-				consider(move{gain / float64(next.Cost), func() error { return p.Upgrade(def.ID, s) }, ""})
+			for _, part := range parts[s] {
+				if gain := PR(def, newest.Fitted.with(part).Grades()) - PR(def, newest.Fitted.Grades()); gain > 0 && part.Grade <= newest.Fitted.Part(s).Grade+Grade(leap) {
+					consider(move{float64(gain) / float64(PartPrice(def, part)-SellPrice(def, newest.Fitted.Part(s))), func() error { return p.FitPart(def.ID, part.ID, true) }, ""})
+				}
 			}
 		}
 		for _, c := range Get().Cars {
@@ -126,7 +128,7 @@ func shop(p *Profile) (bought []string) {
 }
 
 func TestBalance(t *testing.T) {
-	ms, p, stall := simulate(Day, 2_000)
+	ms, p, stall := simulate(Day, 2_000, 1)
 	last := ms[len(ms)-1]
 	for _, m := range ms {
 		t.Logf("race %3d  wins %3d  %s", m.race, m.wins, m.what)
@@ -139,7 +141,9 @@ func TestBalance(t *testing.T) {
 	if last.wins < 30 || last.wins > 60 {
 		t.Errorf("completion took %d wins, want 30..60", last.wins)
 	}
-	_, fast, _ := simulate(Night, 6_000)
+	_, saver, _ := simulate(Day, 2_000, 4)
+	t.Logf("skipping grades: %d wins", saver.Wins)
+	_, fast, _ := simulate(Night, 6_000, 1)
 	t.Logf("only night races with a lot of style: %d wins", fast.Wins)
 	if fast.Wins < 30 {
 		t.Errorf("the fastest way takes %d wins, want at least 30", fast.Wins)

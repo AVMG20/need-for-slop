@@ -138,7 +138,7 @@ export class CarTuning {
         }
         this.power = power
         this.drag = drag
-        this.nitroA = 3.6 + 1.6 * clamp((stats.nitro - 2.5) / 4, 0, 1)
+        this.nitroA = (3.6 + 1.6 * clamp((stats.nitro - 2.5) / 4, 0, 1)) * (stats.kick || 1)
     }
 
     gearFor(v: number) { let g = 0; while (g < GEARS - 1 && v / this.gearTop[g] > 0.96) g++; return g }

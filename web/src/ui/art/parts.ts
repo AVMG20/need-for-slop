@@ -46,6 +46,58 @@ export const PART_ART: Record<UpgradeSlot, string> = {
         <path fill="#fff" opacity=".35" d="M24.500 19a8 8 0 0 1 3-6v12h-3z"/></g>`),
 }
 
+/** The two kinds of each slot, where they look different from the plain part. */
+const KIND_ART: Record<string, string> = {
+    light: box(`
+        <path ${K} d="M16 32h32v18l-4 6H20l-4-6z"/><path ${B} d="M21 32h22v13H21z"/><path ${K} d="M24 35h3v7h-3zM30.500 35h3v7h-3zM37 35h3v7h-3z"/>
+        <path ${A} d="M18 23h28v7H18z"/><path ${K} d="M22 17h5v6h-5zM29.500 17h5v6h-5zM37 17h5v6h-5zM16 30h32v3H16z"/>${circ(32, 50, 4, W)}
+        <path ${A} d="M8 9c8-3 14-2 19 2-6 1-9 3-12 7-1-4-4-7-7-9z"/>`),
+    big: box(`
+        <path ${K} d="M6 32h52v20l-5 7H11l-5-7z"/><path ${B} d="M12 34h40v13H12z"/><path ${K} d="M15 37h4v7h-4zM22 37h4v7h-4zM29.500 37h4v7h-4zM37 37h4v7h-4zM44 37h4v7h-4z"/>
+        <path ${A} d="M8 24h20l3 8H8zM56 24H36l-3 8h23z"/><path ${B} d="M20 13h24v13H20z"/><path ${K} d="M23 16h3v7h-3zM28 16h3v7h-3zM33 16h3v7h-3zM38 16h3v7h-3z"/><path ${A} d="M17 5h30l-3 8H20z"/><path ${K} d="M22 7.500h20v2.500H22z"/>
+        ${circ(16, 53, 3.500, W)}${circ(48, 53, 3.500, W)}`),
+    quick: box(`
+        <path ${K} d="M36 18h16v10H42a14 14 0 1 1-6-1z"/><path ${B} d="M45 20h5v6h-5z"/>${circ(32, 40, 12.500, K)}${circ(32, 40, 9.500, B)}
+        ${rot(6, `<path ${K} d="M32 40c0-4 2-6 6-7-1 4-2 6-6 7z"/>`, 32, 40)}${circ(32, 40, 3.200, A)}<path ${A} d="M52 16h4v14h-4z"/>
+        <path fill="none" stroke="var(--a, #ff4b1f)" stroke-width="3.500" stroke-linecap="round" d="M5 30h9M3 39h10M5 48h9"/>`),
+    giant: box(`
+        <path ${K} d="M36 3h24v17H46a25 25 0 1 1-10-1z"/><path ${B} d="M49 6.500h8v10h-8z"/>${circ(30, 38, 21.500, K)}${circ(30, 38, 18, B)}
+        ${rot(11, `<path ${K} d="M30 38c0-7 4-12 11-14-1 7-4 12-11 14z"/>`, 30, 38)}${circ(30, 38, 5, A)}<path ${A} d="M59 1h4v21h-4z"/>`),
+    short: box(`
+        ${circ(20, 34, 12.500, K)}${rot(9, `<path ${K} d="M17.500 18.500h5v6h-5z"/>`, 20, 34)}${circ(20, 34, 7, B)}${circ(20, 34, 3, K)}
+        ${circ(45, 34, 11.500, A)}${rot(9, `<path ${A} d="M42.500 19.500h5v6h-5z"/>`, 45, 34)}${circ(45, 34, 4, W)}
+        <path fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="M24 60l8-7 8 7"/>`),
+    long: box(`
+        ${circ(26, 32, 21.500, K)}${rot(14, `<path ${K} d="M23 6h6v7h-6z"/>`, 26, 32)}${circ(26, 32, 15, B)}${rot(5, `<path ${K} d="M24 17h4v12h-4z"/>`, 26, 32)}${circ(26, 32, 5, K)}
+        ${circ(54, 47, 6, A)}${rot(6, `<path ${A} d="M52 38h4v4h-4z"/>`, 54, 47)}${circ(54, 47, 2.200, W)}`),
+    slick: box(`
+        ${circ(32, 32, 28.500, K)}${circ(32, 32, 24, 'fill="none" stroke="var(--a, #ff4b1f)" stroke-width="3.500"')}${circ(32, 32, 15, B)}${rot(5, `<path ${K} d="M29 18.500h6l-1.500 12h-3z"/>`)}${circ(32, 32, 3.600, W)}`),
+    hard: box(`
+        ${circ(37, 32, 25, K)}${rot(24, `<path fill="var(--w, #f6f3ec)" opacity=".55" d="M36.200 7.500h1.600v3h-1.600z"/>`, 37, 32)}${circ(37, 32, 19.500, B)}${rot(7, `<path ${K} d="M35 13.500h4l-1 17h-2z"/>`, 37, 32)}${circ(37, 32, 4, A)}
+        <path fill="none" stroke="var(--a, #ff4b1f)" stroke-width="3.500" stroke-linecap="round" d="M2.500 23h7M2 33h6M4 43h7"/>`),
+    track: box(`
+        <path ${K} d="M27 9h10v9H27zM27 46h10v9H27z"/>${circ(32, 11, 3, W)}${circ(32, 53, 3, W)}<path ${B} d="M28 18h8v28h-8z"/>
+        <path fill="none" stroke="var(--a, #ff4b1f)" stroke-width="5" stroke-linejoin="round" d="M17 22l30 3.500-30 4 30 4-30 4 30 4"/><path ${K} d="M12 16h40v5H12zM12 43h40v5H12zM6 58h52v3H6z"/>`),
+    drift: box(`
+        <g transform="rotate(20 32 30)"><path ${K} d="M27 2h10v11H27zM27 46h10v10H27z"/>${circ(32, 5, 2.600, W)}${circ(32, 53, 2.600, W)}<path ${B} d="M28 13h8v33h-8z"/>
+        <path fill="none" stroke="var(--a, #ff4b1f)" stroke-width="4.500" stroke-linejoin="round" d="M19 16l26 7-26 7 26 7-26 7"/><path ${K} d="M16 11h32v4.500H16zM16 44h32v4.500H16z"/></g>
+        <path fill="none" stroke="currentColor" stroke-width="3.500" stroke-linecap="round" d="M36 60c9 0 10-5 21-5M44 63c6 0 8-3 14-3"/>`),
+    disc: box(`
+        ${circ(28, 32, 28, B)}${circ(28, 32, 12, K)}${circ(28, 32, 5, W)}${rot(16, `<circle cx="28" cy="9" r="1.700" ${K}/><circle cx="31" cy="14" r="1.400" ${K}/>`, 28, 32)}
+        <path ${A} d="M37 3c14 4 25 15 25 30 0 6-1 11-4 15l-13-7c2-3 2-5 2-8 0-8-5-14-12-17z"/><path ${W} d="m45 14 4 5-2.500 2-4-5zM52 24l3 6-3 1.300-3-6z"/>`),
+    ceramic: box(`
+        ${circ(30, 34, 20, K)}${circ(30, 34, 17.500, B)}${rot(9, `<path ${K} d="M29 17.500l4 2-3 7-2.500-1z"/>`, 30, 34)}${circ(30, 34, 8, K)}${circ(30, 34, 3.500, W)}
+        <path ${A} d="M39 14c7 3 12 9 12 18 0 3 0 5-1 7l-8-3c1-6-1-11-6-14z"/><path ${A} d="M4 9c8-3 14-2 19 2-6 1-9 3-12 7-1-4-4-7-7-9z"/>`),
+    burn: box(`
+        <path ${A} d="M10 19a9 9 0 0 1 18 0v38a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4zM36 19a9 9 0 0 1 18 0v38a4 4 0 0 1-4 4H40a4 4 0 0 1-4-4z"/><path ${K} d="M15.500 5h7v6h-7zM41.500 5h7v6h-7zM12 2h40v4H12z"/>
+        <path ${W} d="M10 27h18v18H10zM36 27h18v18H36z"/><path ${K} d="M13 31h12v3H13zM13 37h12v3H13zM39 31h12v3H39zM39 37h12v3H39z"/>`),
+    shot: box(`
+        <path ${A} d="M14 25a18 18 0 0 1 36 0v28a6 6 0 0 1-6 6H20a6 6 0 0 1-6-6z"/><path ${K} d="M26 3h12v7H26zM20 1h24v4H20z"/><path ${W} d="M14 24h36v24H14z"/><path ${K} d="M35 25 21.500 38.500h8L27 47.500 42 33.500h-8.500z"/>`),
+}
+export const partArt = (slot: UpgradeSlot, kind: string): string => KIND_ART[kind] ?? PART_ART[slot]
+/** Grey, blue, amber, red: how good a part is, on its picture and on the trolley. */
+export const GRADE_COLOR = ['#8a929b', '#8a929b', '#5a9ec4', '#e8a51e', '#ff4b1f']
+
 /** Wheel styles, drawn from the front in the colour the player picked. */
 export function wheelArt(style: number, color = 'var(--b, #b9b6ad)'): string {
     const c = `fill="${color}"`
