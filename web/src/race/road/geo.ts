@@ -36,6 +36,9 @@ export function parts(track: Track): Part[] {
     return [{ t: track, i0: 0, i1: track.n, branch: false }, ...track.branches.map(b => ({ t: b.track, i0: Math.floor(b.bFrom / b.track.ds), i1: Math.ceil(b.bTo / b.track.ds), branch: true }))]
 }
 
+/** Shortcuts on a bridge are timber jetties. */
+export const isJetty = (p: Part) => p.branch && p.t.bridge.includes(1)
+
 /** Position on the track plane, interpolated between samples. */
 export function at(t: Track, s: number, lat: number, up = 0, out = new THREE.Vector3()): THREE.Vector3 {
     s = t.wrapS(s)

@@ -39,7 +39,7 @@ function openPrestige(): void {
         body: h('div', h('p', 'Your car has outgrown them. Prestige brings every map back with much faster rivals and bigger prizes.'),
             h('ul.prestige-list',
                 h('li.keep', icon('check'), h('span', h('b', 'You keep'), ' your cars, upgrades, looks, cash, stars and best times.')),
-                h('li', icon('lock'), h('span', h('b', 'Every map locks again.'), ` The first one opens at PR ${next.minPR}, and you win them all a second time.`)))),
+                h('li', icon('lock'), h('span', h('b', 'Every map locks again.'), ` The first one opens at PR ${next.minPR}, and then you win them all again.`)))),
         footer: [h('button.btn.quiet', { 'data-sfx': 'back', onclick: () => d.close() }, 'Not yet'), btn],
     })
 }

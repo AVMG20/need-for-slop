@@ -14,6 +14,8 @@ export interface CarMeta {
     /** hinge height, hinge depth and opening angle of pop-up lamps */
     popups?: Vec
     lowTyre?: boolean
+    /** size of the rear wheels compared with the front ones */
+    rearWheel?: number
     roofZ?: number
     hoodEnd?: number
     roundel?: Vec

@@ -62,7 +62,7 @@ func TestDevPlayerFlow(t *testing.T) {
 	}
 	c.errorFor("POST", "/api/garage/sell", map[string]any{"carId": game.StarterCarID, "part": "brakes-street"}, 400, "don't have that part")
 	c.errorFor("POST", "/api/garage/buy", map[string]any{"carId": "valkyr-stiletto"}, 400, "Not enough cash")
-	c.errorFor("POST", "/api/garage/buy", map[string]any{"carId": "aurion-wraith"}, 400, "coming soon")
+	c.errorFor("POST", "/api/garage/buy", map[string]any{"carId": "celeste-zenith"}, 400, "coming soon")
 	c.errorFor("POST", "/api/garage/cosmetic", map[string]any{"carId": game.StarterCarID, "slot": "finish", "value": "chrome"}, 400, "gems")
 
 	// Race: invalid events, then a win paid exactly once.

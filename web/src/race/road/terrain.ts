@@ -33,6 +33,7 @@ export const BIOMES: Record<DistrictKind, Biome> = {
     desert: { a: '#e3b476', b: '#d6a263', rock: ['#c97f50', '#e2ad76', '#a96744'], paved: 0, ledges: 0.8, sand: '#ecca92' },
     mountain: { a: '#6f9a5a', b: '#5f8a50', rock: ['#8a8c94', '#a5a6a9', '#70727d'], paved: 0, ledges: 0.7, sand: '#cbbb95', snow: 240 },
     forest: { a: '#6d9c52', b: '#5b8a48', rock: ['#8c8478', '#a19888', '#746d65'], paved: 0, ledges: 0.4, sand: '#d2c296' },
+    island: { a: '#93a45c', b: '#9a7f86', rock: ['#77757f', '#928e94', '#5f5e6b'], paved: 0, ledges: 0.55, sand: '#cdbb9b' },
     coast: { a: '#a9b96c', b: '#95a95d', rock: ['#c9ab82', '#dfc59b', '#ab8d6c'], paved: 0, ledges: 0.5, sand: '#ecd7a2' },
 }
 
@@ -146,6 +147,7 @@ export async function buildTerrain(o: TerrainInput): Promise<Terrain> {
         const road = t.py[n.idx]
         const base = forMesh ? road - (d < 1.2 ? 0.45 : 0.12) : road - 0.1
         if (t.gap[n.idx] && d < 14) return Math.min(h, road - 13)
+        if (t.bridge[n.idx]) return d < 3 ? Math.min(h, road - 0.8) : h
         const k = smooth(o.sidewalk ? 9 : 2.5, o.sidewalk ? 34 : 24, d)
         return base + (h - base) * k
     }

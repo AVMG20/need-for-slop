@@ -2,7 +2,7 @@
 // ?q=<text or a,b,c> filters assets, &yaw= &pitch= &zoom= camera, &tod=<palette> or &night=1, &far=1 shows the distance versions,
 // &stack=<style>:<storeys> shows a complete building.
 import * as THREE from 'three'
-import { loadKit, type Asset } from './kit'
+import { EXTRA, loadKit, type Asset } from './kit'
 import { makeKitMaterial } from './material'
 import { Pool } from './pool'
 import { createPipeline, LightField, toonMaterial } from '../look'
@@ -21,7 +21,7 @@ async function main() {
     createLook(scene, pal, dir, 'high', lights, false).state.fog.set(1e6, 1, 0, 0)
     const sky = createSky(pipe.renderer, { palette: pal, sunDir: dir, seed: 3, quality: 'high' } as Parameters<typeof createSky>[1])
     scene.add(sky.mesh)
-    const kit = await loadKit(), mat = await makeKitMaterial(pal)
+    const kit = await loadKit(EXTRA), mat = await makeKitMaterial(pal)
     const pool = new Pool(kit, mat.material, 'high')
     scene.add(pool.group)
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), toonMaterial({ color: P.get('ground') ?? '#a9a59c', ink: 0 }))

@@ -180,7 +180,8 @@ export class Car implements RaceCarModel {
         for (let i = 0; i < 4; i++) {
             const w = new THREE.Object3D()
             w.rotation.order = 'YXZ'
-            w.position.set(0, m.wheelRadius, (i < 2 ? -1 : 1) * m.wheelbase / 2)
+            w.scale.setScalar(i < 2 ? 1 : m.rearWheel ?? 1)
+            w.position.set(0, m.wheelRadius * w.scale.y, (i < 2 ? -1 : 1) * m.wheelbase / 2)
             this.wheels.push(w); this.group.add(w)
         }
         this.buildBody()
@@ -277,7 +278,7 @@ export class Car implements RaceCarModel {
             M.copy(w.matrix)
             if (i % 2 === 0) M.multiply(Car.F)
             for (const m of this.wheelMesh) m.setMatrixAt(i, M)
-            E.position.copy(w.position); E.rotation.set(0, w.rotation.y, 0); E.scale.set(1, 1, 1)
+            E.position.copy(w.position); E.rotation.set(0, w.rotation.y, 0); E.scale.copy(w.scale)
             E.updateMatrix()
             M.copy(E.matrix)
             // the caliper hangs behind the axle at the front and in front of it at the rear

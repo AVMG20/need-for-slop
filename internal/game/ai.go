@@ -57,11 +57,14 @@ func GenerateAI(rng *rand.Rand, l Level, n int) []RacerSpec {
 	return out
 }
 
-// carsForPower lists cars whose PR range covers power, or the closest ones when none does.
+// aiSpread is how far (PR) a car may fall short of the power of an event, or be over it, so that grids have more kinds of cars.
+const aiSpread = 10
+
+// carsForPower lists cars whose PR range covers power or nearly does, or the closest one.
 func carsForPower(power int) []*CarDef {
 	var fit []*CarDef
 	for _, c := range Get().Cars {
-		if c.BasePR <= power && power <= c.MaxPR {
+		if c.BasePR <= power+aiSpread && power <= c.MaxPR+aiSpread {
 			fit = append(fit, c)
 		}
 	}

@@ -10,8 +10,8 @@ import { Routes } from './routes'
 interface Cam { x: number, z: number, dist: number, yaw: number, tilt: number }
 const NEAR = 70, FAR = 1150, LIM = EDGE * S * .92
 const HOME: Cam = { x: 0, z: 10, dist: 900, yaw: 0, tilt: .84 }
-/** What the opening view has to show, world meters: all of the land. */
-const WHOLE = [[-2950, -2950], [2650, -2950], [-2950, 2350], [1500, 2350], [2850, 1300]]
+/** What the opening view has to show, world meters: all of the land and the islands. */
+const WHOLE = [[-2950, -2950], [2650, -2950], [-2950, 2350], [1400, 2780], [2720, 2890], [2850, 1300]]
 
 export class MapView implements View {
     readonly model = new MapModel()

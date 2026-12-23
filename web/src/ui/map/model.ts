@@ -1,11 +1,11 @@
 // Solara Bay as a model on a table: terrain, sea, buildings, trees. Built once from shared/world.ts, merged and instanced.
 import * as THREE from 'three'
 import type { RaceTime } from '../../shared/types'
-import { countryAt, getLots, heightAt, LAND, ROADS, type LotKind } from '../../shared/world'
+import { APRONS, countryAt, getLots, heightAt, ROADS, type LotKind, onField, RUNWAY } from '../../shared/world'
 import { defaultLook, toonMaterial, type ToonGlsl } from '../../race/look'
 import { settings } from '../settings'
 import { landmarks } from './landmarks'
-import { EDGE, inside, Mask, paintLand, paintSea, S } from './ground'
+import { EDGE, Mask, paintLand, paintSea, S } from './ground'
 
 const rand = (seed: number) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), seed | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
 
@@ -138,6 +138,7 @@ export class MapModel {
         for (const road of ROADS) road.points.forEach(p => mask.disc(p[0], p[1], road.width / 2 + 8))
         for (const l of getLots()) if (l.h) mask.disc(l.x, l.z, Math.hypot(l.w, l.d) / 2 + 4)
         this.scene.add(...landmarks((x, z) => this.y(x, z), mask))
+        for (const [a0, a1, b0, b1] of [...APRONS, RUNWAY]) for (let a = a0; a <= a1; a += 16) for (let b = b0; b <= b1; b += 16) mask.disc(...onField(a, b), 14)
         this.trees(mask)
         this.sun.shadow.needsUpdate = true
     }
@@ -230,7 +231,7 @@ export class MapModel {
             const wanted = Math.max(c.forest * .95, (clump > 1 ? 1 : 0) * Math.max(c.mountain * .3, c.hills * .26), clump > 1 ? .1 : 0) * (1 - bare)
             if (a > wanted) continue
             const y = this.y(px, pz)
-            if (y < .25 || y > 22 || !inside(LAND, px, pz)) continue
+            if (y < .25 || y > 22 || heightAt(px, pz) < 0) continue
             spots.push({ x: px, z: pz, s: 1.45 + b * 1.15, cone: b < Math.max(c.forest, c.mountain, .22) })
         }
         for (const l of getLots()) if (l.kind === 'park') for (let i = 0; i < 16; i++) {

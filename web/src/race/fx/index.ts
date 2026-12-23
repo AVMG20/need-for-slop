@@ -25,6 +25,8 @@ export interface GroundLook {
 
 const R = () => Math.random() - 0.5
 const RUBBER = new THREE.Color(0.03, 0.03, 0.035)
+/** what comes off a wet timber deck */
+const PLANK = new THREE.Color('#c3cdd0')
 const GLASS = new THREE.Color(0.62, 0.8, 0.84)
 const CONFETTI = ['#ff4b1f', '#ffc929', '#f6f3ec', '#2f7de1', '#35b26a'].map(c => new THREE.Color(c))
 
@@ -66,6 +68,11 @@ export class RaceFx {
     private near(p: { x: number, y: number, z: number }) {
         const d = Math.hypot(p.x - this.cam.x, p.y - this.cam.y, p.z - this.cam.z)
         return clamp(1.25 - d / 110, 0, 1)
+    }
+    /** On the timber deck of a jetty or a forest bridge. */
+    private planks(v: CarView['racer']['veh']): boolean {
+        if (v.path >= 0) { const t = this.track.branches[v.path].track; return !!t.bridge[Math.max(0, v.bproj.idx)] }
+        return this.track.geo.theme === 'forest' && !!this.track.bridge[Math.max(0, v.proj.idx)]
     }
     private floorAt(x: number, z: number, y: number) {
         const p = this.track.project(x, z, this.hint)
@@ -112,7 +119,7 @@ export class RaceFx {
         view.kick(Math.min(2.4, speed * 0.2))
         const n = this.near(view.pos) * this.k
         if (n <= 0 || speed < 3) return
-        const v = view.racer.veh, c = this.ground.dust[v.surface], P = view.pos
+        const v = view.racer.veh, c = this.planks(v) ? PLANK : this.ground.dust[v.surface], P = view.pos
         const puffs = Math.round(clamp(speed, 4, 14) * 1.3 * n)
         for (let i = 0; i < puffs; i++) {
             const a = i / puffs * 6.28
@@ -186,12 +193,12 @@ export class RaceFx {
         if (!acc) this.acc.set(view, acc = { smoke: 0, dust: 0, spray: 0, litter: 0, engine: 0, scrape: 0 })
         const S = this.ground.smoke, amount = near * this.k, wet = this.ground.wet && v.loose < 0.5
         const vx = v.vel.x, vz = v.vel.z, sp = v.speed
-        const ground = !v.airborne
+        const ground = !v.airborne, soft = v.loose > 0.5 && !this.planks(v)
         for (let i = 0; i < 4; i++) {
             const slip = v.wheelSlip[i], flat = v.damage.tyres[i] <= 0
             const p = this.wheelPos(view, i)
-            const mark = !ground || sp < 2 ? 0 : flat ? 0.7 : slip > 0.28 ? slip : v.loose > 0.5 && sp > 5 ? 0.35 : 0
-            this.skids.add(key + i, p.x, p.y, p.z, vx, vz, mark * (wet ? 0.4 : 1), v.loose > 0.5, time, flat ? 0.12 : 0.23)
+            const mark = !ground || sp < 2 ? 0 : flat ? 0.7 : slip > 0.28 ? slip : soft && sp > 5 ? 0.35 : 0
+            this.skids.add(key + i, p.x, p.y, p.z, vx, vz, mark * (wet ? 0.4 : 1), soft, time, flat ? 0.12 : 0.23)
             if (!ground) continue
             const burn = clamp((slip - 0.42) / 0.5, 0, 1)
             if (burn > 0 && v.loose < 0.5) {
@@ -212,13 +219,14 @@ export class RaceFx {
             }
         }
         if (ground && v.loose > 0.2 && sp > 3) {
-            const slip = Math.max(v.wheelSlip[2], v.wheelSlip[3]), c = this.ground.dust[v.surface || 1], gravel = v.surface === 2
-            acc.dust += dt * v.loose * (4 + sp * 0.32 + slip * 14) * amount * (mine ? 1 : 0.55)
+            const slip = Math.max(v.wheelSlip[2], v.wheelSlip[3]), wood = this.planks(v), c = wood ? PLANK : this.ground.dust[v.surface || 1], gravel = v.surface === 2 && !wood
+            // planks are damp and clean: a thin pale spray, no earth
+            acc.dust += dt * v.loose * (4 + sp * 0.32 + slip * 14) * amount * (mine ? 1 : 0.55) * (wood ? 0.35 : 1)
             while (acc.dust > 1) {
                 acc.dust--
                 const p = this.wheelPos(view, 2 + (Math.random() < 0.5 ? 0 : 1)), g = 0.9 + Math.random() * 0.2
-                this.puffs.spawn({ x: p.x + R() * 0.3, y: p.y + 0.15, z: p.z + R() * 0.3, vx: vx * 0.28 + R() * 2.4, vy: 0.5 + Math.random() * (1 + slip), vz: vz * 0.28 + R() * 2.4, life: 0.55 + Math.random() * 0.6, from: 0.14, to: (gravel ? 0.5 : 0.7) + sp * 0.005 + slip * 0.35, r: c.r * g, g: c.g * g, b: c.b * g, drag: 1.7, lift: 0.4, hold: 0.12, flat: 0.25 })
-                for (let i = 0; i < (gravel ? 3 : 1); i++) this.chips.spawn('stone', p.x, p.y + 0.1, p.z, vx * 0.45 + R() * 5, 1.5 + Math.random() * (2 + sp * 0.07), vz * 0.45 + R() * 5, c, p.y, 0.7 + Math.random() * 0.8)
+                this.puffs.spawn({ x: p.x + R() * 0.3, y: p.y + 0.15, z: p.z + R() * 0.3, vx: vx * 0.28 + R() * 2.4, vy: 0.5 + Math.random() * (1 + slip), vz: vz * 0.28 + R() * 2.4, life: 0.55 + Math.random() * 0.6, from: 0.14, to: (gravel ? 0.5 : wood ? 0.35 : 0.7) + sp * 0.005 + slip * 0.35, r: c.r * g, g: c.g * g, b: c.b * g, drag: 1.7, lift: 0.4, hold: 0.12, flat: 0.25 })
+                for (let i = 0; i < (gravel ? 3 : wood ? 0 : 1); i++) this.chips.spawn('stone', p.x, p.y + 0.1, p.z, vx * 0.45 + R() * 5, 1.5 + Math.random() * (2 + sp * 0.07), vz * 0.45 + R() * 5, c, p.y, 0.7 + Math.random() * 0.8)
             }
         }
         if (wet && ground && sp > 12) {

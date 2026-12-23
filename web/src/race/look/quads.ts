@@ -35,10 +35,10 @@ export class CustomQuads {
                         // two overlapping beams with a flat cut-off
                         float t = vP.y * 0.5 + 0.5, k0 = 0.0;
                         for (int i = -1; i <= 1; i += 2) {
-                            float x = vP.x - float(i) * mix(0.16, 0.24, t), w = mix(0.11, 0.70, pow(t, 0.8));
+                            float x = vP.x - float(i) * mix(0.075, 0.24, smoothstep(0.0, 0.30, t)), w = mix(0.045, 0.70, pow(t, 0.72));
                             k0 += 1.0 - smoothstep(w * 0.62, w, abs(x));
                         }
-                        k = min(1.25, k0 * 0.75) * smoothstep(0.0, 0.015, t) * mix(1.15, 0.0, smoothstep(0.05, 1.0, t)) ;
+                        k = min(1.25, k0 * 0.75) * smoothstep(0.0, 0.10, t) * mix(1.15, 0.0, smoothstep(0.05, 1.0, t)) ;
                     } else {
                         float r = length(vP);
                         k = pow(max(0.0, 1.0 - r * r), 1.6);

@@ -88,6 +88,8 @@ export class Track {
     readonly openR: Uint8Array
     /** 1 where there is no road (jump chasm) */
     readonly gap: Uint8Array
+    /** 1 where the road stands on a bridge */
+    readonly bridge: Uint8Array
     /** extra slope from ramps (dy/ds), for physics pitch */
     readonly rampSlope: Float32Array
     /** spline distance of every control point */
@@ -127,7 +129,7 @@ export class Track {
         this.curv = mk(); this.yaw = mk()
         this.hw = mk(); this.wallL = mk(); this.wallR = mk(); this.rampSlope = mk()
         this.surf = new Uint8Array(n + 1); this.edgeL = new Uint8Array(n + 1); this.edgeR = new Uint8Array(n + 1)
-        this.openL = new Uint8Array(n + 1); this.openR = new Uint8Array(n + 1); this.gap = new Uint8Array(n + 1)
+        this.openL = new Uint8Array(n + 1); this.openR = new Uint8Array(n + 1); this.gap = new Uint8Array(n + 1); this.bridge = new Uint8Array(n + 1)
 
         const v = new THREE.Vector3()
         const count = geo.closed ? n : n + 1
@@ -194,6 +196,7 @@ export class Track {
                 if (sec.surface) this.surf[i] = SURF[sec.surface]
                 if (sec.left) this.edgeL[i] = EDGE[sec.left]
                 if (sec.right) this.edgeR[i] = EDGE[sec.right]
+                if (sec.bridge) this.bridge[i] = 1
             })
         }
 
@@ -289,7 +292,7 @@ export class Track {
         const lead = 24
         const pts: TrackPoint[] = [mp(mainFrom - lead), mp(mainFrom), ...b.points.map(p => [p[0], p[1], p[2] ?? this.heightAtS(mainFrom), p[3] ?? w] as TrackPoint), mp(mainTo), mp(mainTo + lead)]
         const nb = pts.length
-        const sections = [{ from: 1.35, to: nb - 2.35, surface: b.surface ?? 'asphalt', left: b.edge ?? 'wall', right: b.edge ?? 'wall' }]
+        const sections = [{ from: 1.35, to: nb - 2.35, surface: b.surface ?? 'asphalt', left: b.edge ?? 'wall', right: b.edge ?? 'wall' }, ...(b.bridge ? [{ from: b.bridge[0] + 2, to: b.bridge[1] + 2, bridge: true }] : [])]
         const geo: TrackGeo = {
             id: `${this.geo.id}#b${index}`, theme: this.geo.theme, closed: false, width: w, color: this.geo.color, day: this.geo.day,
             wetNight: this.geo.wetNight, pin: this.geo.pin, points: pts, sections, edge: b.edge ?? 'wall',

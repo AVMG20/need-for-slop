@@ -164,7 +164,7 @@ export function buildSurface(p: Part, index: TrackIndex, cross: Crossing[] = [])
     let prev = -1
     for (let i = i0; i <= i1; i++) {
         const hw = t.hw[i], wl = t.wallL[i], wr = t.wallR[i]
-        const vL = t.openL[i] ? 0.2 : VERGE, vR = t.openR[i] ? 0.2 : VERGE
+        const verge = t.bridge[i] ? 0.45 : VERGE, vL = t.openL[i] ? 0.2 : verge, vR = t.openR[i] ? 0.2 : verge
         const lats = [-wl - vL, -wl - 0.3, -hw, -hw * 0.5, 0, hw * 0.5, hw, wr + 0.3, wr + vR]
         // surface normal: right x tangent (roads have no camber)
         const nx = -t.ty[i] * t.tx[i], ny = 1 - t.ty[i] * t.ty[i], nz = -t.ty[i] * t.tz[i], nl = Math.hypot(nx, ny, nz) || 1

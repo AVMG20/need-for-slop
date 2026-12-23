@@ -19,6 +19,18 @@ def pull(f, a, b, d, w=0.05):
     return lambda z: f(z) + d * smooth(a - w, a + w, z) * (1 - smooth(b - w, b + w, z))
 
 
+def facing(mesh, d):
+    """Turns an open shell so that it looks along d."""
+    P, N, T = mesh
+    return fix_winding(P, N if (N @ np.array(d, float)).sum() >= 0 else -N, T)
+
+
+def top_up(mesh, k):
+    """Turns a swept strip over so that its first k vertices, the top side, look up."""
+    P, N, T = mesh
+    return fix_winding(P, N if N[:k, 1].sum() >= 0 else -N, T)
+
+
 class Car:
     """Base class. Subclasses fill `spec()` and override the `parts_*` hooks."""
 
@@ -26,8 +38,11 @@ class Car:
     L, W, H, WB, R = 4.0, 1.7, 1.4, 2.5, 0.31
     TYRE = 0.2                  # tyre width
     ARCH = 0.045                # gap between tyre and arch
+    REAR_WHEEL = 1.0            # size of the rear wheels compared with the front ones
     FLARE = (0.012, 0.09)       # height and reach of the lip bulge around the arch
     SINK = 0.02                 # tyre face behind the arch lip
+    WELL = 0.46                 # inner wall of the wheel wells as part of the half width
+    RING = 0.024                # spacing of the mesh rings around the arches
     GAP = 0.0040                # half width of the shut lines
     DOORS = 2
     ROOF = True
@@ -64,12 +79,18 @@ class Car:
 
     roof_crown, roof_bumps, bumps, ramp, ref = 0.03, (), (), (0.4, 0.3), 2
 
+    def axle(self, z):
+        """Wheel radius and arch radius at depth z."""
+        r = self.R * (self.REAR_WHEEL if z > 0 else 1.0)
+        return r, r + self.ARCH
+
     def arch_flare(self, P, t):
         h, reach = self.FLARE
         side = smooth(0.8, 1.4, t) * (1 - smooth(3.6, 4.2, t))
         for z in self.za:
-            rho = np.hypot(P[:, 2] - z, P[:, 1] - self.R)
-            q = np.clip((self.ra + reach - rho) / reach, 0, 1.0)
+            R, ra = self.axle(z)
+            rho = np.hypot(P[:, 2] - z, P[:, 1] - R)
+            q = np.clip((ra + reach - rho) / reach, 0, 1.0)
             P[:, 0] += h * q * q * (3 - 2 * q) * side
         return P
 
@@ -130,6 +151,11 @@ class Car:
             q.append((s, float(g.V(p[1]))) + tuple(p[2:]))
         return resample(rpoly(q, seg), 0.06)
 
+    def gz(self, pts, seg=5):
+        """Rounded polygon in side view (z, y) on the greenhouse."""
+        g = self.gh
+        return g.inv('zy', resample(rpoly(pts, seg), 0.05), (g.S(1.2), g.S(3.98), 0, g.height))
+
     # ------------------------------------------------------------------------------------------------ main assembly
     def lat(self, surf, side=0.13, face=0.12, corner=8, rc=4, straight=0.11):
         if Detail.lod: side, face, corner, rc, straight = side * 3.2, face * 3, 3, 2, 0.4
@@ -138,10 +164,11 @@ class Car:
 
     def arch_poly(self, z, r=None, n=40):
         n = (40, 14, 10)[Detail.lod]
-        r = r or self.ra
+        R, ra = self.axle(z)
+        r = r or ra
         s = self.skin
         a = np.linspace(0, 2 * math.pi, n, endpoint=False)
-        p = np.stack([z + r * np.cos(a), self.R + r * np.sin(a)], 1)
+        p = np.stack([z + r * np.cos(a), R + r * np.sin(a)], 1)
         # below the body the circle is only needed as a closed shape
         yb = 0.02
         p[:, 1] = np.maximum(p[:, 1], yb)
@@ -153,11 +180,12 @@ class Car:
         s = self.skin
         reach = self.FLARE[1]
         for z in self.za:
-            nr = max(2, int(reach / 0.024))
+            R, ra = self.axle(z)
+            nr = max(2, int(reach / self.RING))
             for q in (np.linspace(0, 1, nr + 1)[1:] if not Detail.lod else (0.6,)):
-                r = self.ra + reach * q
+                r = ra + reach * q
                 a = np.linspace(-0.1, math.pi + 0.1, (34, 7, 5)[Detail.lod])
-                p = np.stack([z + r * np.cos(a), self.R + r * np.sin(a)], 1)
+                p = np.stack([z + r * np.cos(a), R + r * np.sin(a)], 1)
                 P = s.inv('zy', p, (s.S(1.02), s.S(3.98), 0, s.height))
                 out.append(P[(P[:, 1] > 0.01) & (P[:, 1] < s.height - 0.01)])
         return np.concatenate(out)
@@ -166,7 +194,7 @@ class Car:
         if Detail.lod: return [self.arch_pts()]
         zones = []
         for z in self.za:
-            r = self.ra + self.FLARE[1]
+            r = self.axle(z)[1] + self.FLARE[1]
             zones.append((self.sz(self.skin, z - r, 2.0), self.sz(self.skin, z + r, 2.0)))
         return [crease_points(self.skin, cols, 5, zones, 0.04), self.arch_pts()]
 
@@ -360,6 +388,7 @@ class Car:
     PILLAR = 'paint'
     ROOF_CLS = 'paint'
     FRAME = 0.014
+    FRAME_CLS = 'trim'
 
     def greenhouse(self):
         g, r = self.gh, self.roof
@@ -371,36 +400,38 @@ class Car:
         if d is not None: cuts.append(Cut(d, panel='shell', gap=self.GAP))
         cuts += self.gh_cuts()
         for part, poly, fr in self.windows():
-            if fr and Detail.lod < 2: cuts.append(Cut(offset_poly(g, poly, fr), cls='trim'))
+            if fr and Detail.lod < 2: cuts.append(Cut(offset_poly(g, poly, fr), cls=self.FRAME_CLS))
             cuts.append(Cut(poly, panel=part, cls='glass', depth=0.006, wall=0.0))
         trim_surface(self.m, g, g.bounds(cols, rows), lattice(cols[1:-1], rows[1:-1]), cuts, 'shell', cls=self.PILLAR)
         st = 0.15 if not Detail.lod else 0.45
         xs = np.arange(0, r._x.max(), st); zs = np.arange(r.z0, r.z1, st)
-        trim_surface(self.m, r, r.bounds(cols), lattice(xs, zs), self.roof_cuts(), 'shell', cls=self.ROOF_CLS)
+        trim_surface(self.m, r, r.bounds(cols), lattice(xs, zs), self.roof_cuts(), 'shell', cls=self.ROOF_CLS, extra_pts=self.roof_pts())
 
     def roof_cuts(self): return []
+    def roof_pts(self): return None
 
     # wheel wells and floor ------------------------------------------------------------------------------------
     def wells(self):
         n = (14, 7, 5)[Detail.lod]
         for z in self.za:
             s = self.skin
-            r = self.ra + 0.02
+            R, ra = self.axle(z)
+            r = ra + 0.02
             a = np.linspace(-0.35, math.pi + 0.35, n)
-            q = np.stack([z + r * np.cos(a), np.maximum(self.R + r * np.sin(a), 0.16)], 1)
+            q = np.stack([z + r * np.cos(a), np.maximum(R + r * np.sin(a), self.WELL_Y)], 1)
             D = s.inv('zy', q, (s.S(1.02), s.S(3.98), 0, s.height))
             xo = s.P(D)[:, 0] - 0.035
-            xi = self.W * 0.5 * 0.46
+            xi = self.W * 0.5 * self.WELL
             P = np.zeros((n, 3, 3))
             for j, f in enumerate((0, 0.5, 1)):
                 x = xo + (xi - xo) * f
                 P[:, j] = np.stack([x, np.minimum(q[:, 1], self.top.height(np.minimum(x, 0.93 * np.interp(q[:, 0], self.top._z, self.top._x)), q[:, 0]) - 0.02), q[:, 0]], 1)
             Q, N, T = grid_mesh(P)
-            c = np.array([0, self.R, z])
+            c = np.array([0, R, z])
             if ((Q - c) * N)[:, 1:].sum() > 0: N, T = -N, T[:, ::-1]
             self.m.add('shell', 'under', Q, N, T, prio=1)
-            # inner wall
-            V = np.concatenate([[[xi, self.R, z]], np.stack([np.full(n, xi), q[:, 1], q[:, 0]], 1)])
+            # inner wall, under the bodywork like the arch above it
+            V = np.concatenate([[[xi, R, z]], P[:, 2]])
             F = np.array([(0, i + 1, i + 2) for i in range(n - 1)])
             self.m.add('shell', 'under', *fix_winding(V, np.tile([1.0, 0, 0], (len(V), 1)), F), prio=1)
 
@@ -410,7 +441,7 @@ class Car:
         E = s.P(np.stack([st, np.zeros(len(st))], 1))
         n = len(st)
         x = E[:, 0].copy()
-        for z in self.za: x = np.where(np.abs(E[:, 2] - z) < self.ra * 0.94, np.minimum(x, self.W * 0.23), x)
+        for z in self.za: x = np.where(np.abs(E[:, 2] - z) < self.axle(z)[1] * 0.94, np.minimum(x, self.W * 0.5 * self.WELL), x)
         P = np.stack([np.stack([x, E[:, 1] + 0.012, E[:, 2]], 1), np.stack([np.zeros(n), E[:, 1] + 0.012, E[:, 2]], 1)], 1)
         V = P.reshape(-1, 3)
         F = np.concatenate([[(2 * i, 2 * i + 1, 2 * i + 2), (2 * i + 1, 2 * i + 3, 2 * i + 2)] for i in range(n - 1)])
@@ -440,7 +471,8 @@ class Car:
         if Detail.lod: n = max(7, n // 2 - 2) if Detail.lod == 1 else 7
         P, N, T = lathe(prof, n, 'x')
         a = np.array(axis, float); a /= np.linalg.norm(a)
-        u = np.array([0, 1.0, 0]) - a * a[1]; u /= np.linalg.norm(u)
+        u = np.array([0, 1.0, 0]) - a * a[1] if abs(a[1]) < 0.999 else np.array([0, 0, 1.0])
+        u /= np.linalg.norm(u)
         w = np.cross(a, u)
         M = np.stack([a, u, w], 1)
         S = np.array([1, scale[1], scale[0]])
@@ -477,6 +509,88 @@ class Car:
             if x0 == 0: P[0, 0] = 0
             A = np.tile([0, 0, sg], (n, 1)); B = np.tile([0, 1.0, 0], (n, 1))
             self.m.add(part, cls, *fix_winding(*sweep(P - A * out, (A, B), [(-depth, -h), (0.0, -h * 0.8), (0.0, h * 0.8), (-depth, h)], sharp=(1, 2))), prio=1)
+
+    # close-up detail -------------------------------------------------------------------------------------------
+    def lens(self, c, axis, r, part='shell', ring='chrome', cls='head', bowl='housing', halo=None, seg=1.0):
+        """Lamp you can look into: bezel, dark bowl, lens standing in it, optionally a ring of light around the lens."""
+        a = np.array(axis, float); a /= np.linalg.norm(a)
+        c = np.asarray(c, float)
+        if Detail.lod: return self.dome(part, cls, c, a, r * 0.95, r * 0.2, 12)
+        n = lambda k: max(9, round(k * seg))
+        self.ring(part, ring, c, a, [(-r * 0.5, r * 1.12), (r * 0.10, r * 1.12), (r * 0.16, r * 1.05), (r * 0.06, r * 0.97)], n(18))
+        self.ring(part, bowl, c, a, [(r * 0.06, r * 0.97), (-r * 0.28, r * 0.70), (-r * 0.28, r * 0.40)], n(14))
+        if halo: self.ring(part, halo, c, a, [(-r * 0.10, r * 0.95), (r * 0.04, r * 0.91), (r * 0.02, r * 0.80), (-r * 0.16, r * 0.78)], n(18))
+        self.ring(part, ring, c, a, [(-r * 0.28, r * 0.68), (-r * 0.06, r * 0.66), (-r * 0.06, r * 0.60)], n(14))
+        self.dome(part, cls, c - a * r * 0.08, a, r * 0.61, r * 0.20, n(14), rings=2)
+
+    def arch_lip(self, cls='paint', out=0.010, w=0.016, part='shell'):
+        """Rolled edge around the wheel openings."""
+        s = self.skin
+        n = 30 if not Detail.lod else 10
+        for z in self.za:
+            R, ra = self.axle(z)
+            a0 = math.asin(max(-0.95, min(0.9, (float(self.rails[0].y(z)) + 0.02 - R) / ra)))
+            a = np.linspace(a0, math.pi - a0, n)
+            C = np.stack([0 * a, np.sin(a), np.cos(a)], 1)
+            p = np.stack([z + (ra + w * 0.5) * np.cos(a), R + (ra + w * 0.5) * np.sin(a)], 1)
+            P = s.P(s.inv('zy', p, (s.S(1.02), s.S(3.98), 0, s.height)))
+            X = np.tile([1.0, 0, 0], (n, 1))
+            self.m.add(part, cls, *facing(sweep(P, (C, X), [(-w * 0.5, -0.03), (-w * 0.5, out * 0.6), (-w * 0.2, out), (w * 0.2, out), (w * 0.6, -0.004)], sharp=(1, 3)), (1, 0, 0)), prio=0 if cls == 'paint' else 1)
+
+    def on_gh(self, pts):
+        """Points (t, k) on the greenhouse, negative t = left side -> positions, normals."""
+        g = self.gh
+        uv = np.array([(math.copysign(float(g.S(abs(t))), t), float(g.V(k))) for t, k in pts])
+        return g.P(uv), g.normal(uv)
+
+    def wiper(self, a, b, part='shell'):
+        """Wiper from its spindle (t, k) to the tip of the arm, resting on the glass."""
+        if Detail.lod: return
+        q = np.linspace(0, 1, 6)[:, None]
+        P, N = self.on_gh(np.array(a, float) * (1 - q) + np.array(b, float) * q)
+        self.m.add(part, 'trim', *tube(P + N * np.array([0.012, 0.020, 0.020, 0.018, 0.016, 0.014])[:, None], [0.011, 0.007, 0.006, 0.006, 0.005, 0.004], 5), False, 1)
+        self.m.add(part, 'rubber', *tube(P[2:] + N[2:] * 0.007, 0.0045, 4), False, 1)
+
+    def letters(self, text, size, place, cls='badge', part='shell', thick=0.006, wide=1.0, space=1.1, bold=0.012, sides=True):
+        """Raised word. place((a, b)) -> point and normal on the body, a runs along the word from its middle."""
+        if Detail.lod: return
+        import bpy
+        c = bpy.data.curves.new('word', 'FONT')
+        c.body, c.size, c.align_x, c.align_y, c.resolution_u, c.space_character, c.offset = text, size, 'CENTER', 'CENTER', 2, space, bold * size
+        o = bpy.data.objects.new('word', c)
+        me = o.to_mesh(); me.calc_loop_triangles()
+        V = np.array([v.co[:2] for v in me.vertices], float) * [wide, 1]
+        F = np.array([t.vertices[:] for t in me.loop_triangles], int)
+        PN = [place(p) for p in V]
+        P, N = np.array([p for p, _ in PN]), np.array([n for _, n in PN])
+        e = {}
+        for f in F:
+            for i in range(3): k = (f[i], f[(i + 1) % 3]); e[k] = 1
+        rim = [k for k in e if (k[1], k[0]) not in e] if sides else []
+        T, W, M = P + N * thick, [], []
+        for a, b in rim:
+            n = np.cross(P[b] - P[a], N[a]); n /= max(np.linalg.norm(n), 1e-9)
+            W += [T[a], T[b], P[b], P[a]]; M += [n] * 4
+        self.m.add(part, cls, *fix_winding(np.concatenate([T, np.reshape(W, (-1, 3))]), np.concatenate([N, np.reshape(M, (-1, 3))]), np.concatenate([F, np.reshape([(len(P) + i * 4 + a, len(P) + i * 4 + b, len(P) + i * 4 + c) for i in range(len(rim)) for a, b, c in ((0, 1, 2), (0, 2, 3))], (-1, 3)).astype(int)])), False, 1)
+        o.to_mesh_clear()
+
+    def side_word(self, text, size, z, y, **kw):
+        """Word on both flanks."""
+        part = kw.pop('part', 'shell')
+        for s in (1, -1):
+            def place(p):
+                P, N = self.on_side(z - s * p[0], y + p[1])
+                return P * [s, 1, 1], N * [s, 1, 1]
+            self.letters(text, size, place, part=part.replace('R', 'L') if s < 0 else part, **kw)
+
+    def front_word(self, text, size, y, front=True, **kw):
+        """Word across the nose or the tail."""
+        def place(p):
+            x = -p[0] if front else p[0]
+            P, N = (self.on_front if front else self.on_rear)(max(abs(x), 5e-4), y + p[1])
+            q = [math.copysign(1, x), 1, 1]
+            return P * q, N * q
+        self.letters(text, size, place, **kw)
 
     def popup(self, x, z0, z1, w, angle=0.72):
         """Pop-up lamp: call in top_cuts; returns the lid cut and adds the pod under it."""
@@ -615,10 +729,11 @@ class Car:
         # floor tub and rear shelf close the view through the windows
         zf, zr = d['z'] - 0.1, self.cabin_end
         wt = self.W * 0.5 - 0.14
-        yb = 0.24
+        yb = self.TUB_Y
         self.tub(zf, zr, wt, yb, d['y'] - 0.1)
 
     ENGINE = True               # engine under the front hood, otherwise a luggage tub
+    BAY = 0.045                 # room between its walls and the hood
 
     def engine_bay(self):
         """What you see when the hood is gone."""
@@ -628,7 +743,7 @@ class Car:
         x = w + 0.12
         xe = lambda z: min(x, float(np.interp(z, self.top._z, self.top._x)) - 0.05)
         # start where the hood is high enough, stay under it everywhere
-        roof = lambda z: min(self.deck_y(xe(z) * f, z) for f in (0, 0.25, 0.5, 0.75, 1.0)) - 0.045
+        roof = lambda z: min(self.deck_y(xe(z) * f, z) for f in (0, 0.25, 0.5, 0.75, 1.0)) - self.BAY
         zf = self.rails[2].zf + 0.24
         while roof(zf) < 0.58 and zf < zr - 0.6: zf += 0.04
         yb = 0.30
@@ -659,6 +774,8 @@ class Car:
     REAR_BENCH = 0
     dash_w = 1.25
     cabin_end = 1.0
+    TUB_Y = 0.24                # floor of the cabin
+    WELL_Y = 0.16               # how low the wheel wells reach
 
     def tub(self, zf, zr, w, yb, yt):
         V = np.array([[-w, yb, zf], [w, yb, zf], [w, yb, zr], [-w, yb, zr], [w, yt, zf], [-w, yt, zf], [w, yt, zr], [-w, yt, zr]], float)
@@ -763,7 +880,7 @@ class Car:
                 m = P[i] - O[i] * 0.06
                 ym = self.deck_y(m[0], m[2]) - P[i, 1]
                 pr.append([(-0.16, yi + 0.002), (-0.06, ym + 0.004 + h * 0.28 * q), (ln * q * 0.8 + 0.004, 0.004 + h * q), (ln * q * 0.8 + 0.012, -0.004 + h * q), (ln * q * 0.7 + 0.006, -0.018 + h * q * 0.85), (0.004, -0.045), (-0.02, -0.06)])
-            self.m.add('spoiler%d' % kind, 'paint', *fix_winding(*sweep(P, (O, np.tile([0, 1.0, 0], (n, 1))), np.array(pr), sharp=(2, 3))), prio=0)
+            self.m.add('spoiler%d' % kind, 'paint', *top_up(sweep(P, (O, np.tile([0, 1.0, 0], (n, 1))), np.array(pr), sharp=(2, 3)), 3 * n), prio=0)
 
     def deck_y(self, x, z): return float(self.top.height(np.array([x]), np.array([z]))[0])
     def roof_y(self, x, z): return float(self.roof.height(np.array([x]), np.array([z]))[0])
@@ -791,6 +908,7 @@ class Car:
         s = self.skin
         o = self.KIT
         zf, zr = self.za
+        rr = self.axle(zr)[1]
         for k in (1, 2):
             part = 'kit%d' % k
             g = 1.0 if k == 1 else 1.55
@@ -801,12 +919,13 @@ class Car:
             pr = [(-0.10, -0.016), (l - 0.006, -0.016), (l, -0.010), (l, 0.0), (l - 0.006, 0.006), (0.02, 0.012), (0.0, 0.05)]
             self.blade(part, P, O, pr, o['lipcls'], sharp=(1, 4), taper=None)
             # side skirts
-            z0, z1 = zf + self.ra * 0.93, zr - self.ra * 0.93
+            z0, z1 = zf + self.ra * 0.93, zr - rr * 0.93
             ta, tb = float(s.T(self.sz(s, z0, 0.0))), float(s.T(self.sz(s, z1, 0.0)))
             P, O = self.bottom_path(ta, tb, 12 if not far else 4)
-            w = o['skirt'] * g + self.SKIRT_X
-            pr = [(-0.08, -0.03), (w + 0.03, -0.03), (w + 0.036, -0.02), (w + 0.026, 0.012), (w * 0.6 + 0.01, 0.05), (0.018, 0.085)]
-            self.blade(part, P, O, pr, 'paint' if k == 2 and o.get('skirtpaint', True) else o['lipcls'], sharp=(1, 3))
+            if o['skirt'] is not None:
+                w = o['skirt'] * g + self.SKIRT_X
+                pr = [(-0.08, -0.03), (w + 0.03, -0.03), (w + 0.036, -0.02), (w + 0.026, 0.012), (w * 0.6 + 0.01, 0.05), (0.018, 0.085)]
+                self.blade(part, P, O, pr, 'paint' if k == 2 and o.get('skirtpaint', True) else o['lipcls'], sharp=(1, 3))
             # diffuser
             wd, dl = o['diff']
             zt = self.rails[0].zr
@@ -843,9 +962,10 @@ class Car:
         o = self.KIT
         out, reach = o['over'], o['reach']
         for zi, z in enumerate(self.za):
+            R, ra = self.axle(z)
             n = 27 if not far else 11
             yb = float(self.rails[0].y(z)) + 0.03
-            a0 = math.asin(max(-0.95, min(0.9, (yb - self.R) / (self.ra + reach * 0.5))))
+            a0 = math.asin(max(-0.95, min(0.9, (yb - R) / (ra + reach * 0.5))))
             a = np.linspace(a0, math.pi - a0, n)
             prof = [(1.0, 0.0), (0.97, 0.012), (0.70, 0.30), (0.40, 0.66), (0.14, 0.93), (0.05, 1.0), (0.0, 1.0), (-0.03, 0.95), (-0.03, 0.2)]
             if far: prof = [prof[i] for i in (0, 2, 4, 6, 8)]
@@ -854,8 +974,8 @@ class Car:
             ends = np.clip(np.minimum(np.arange(n), n - 1 - np.arange(n)) / (n * 0.16), 0, 1)
             wide = 0.72 + 0.28 * ends
             for j, (q, h) in enumerate(prof):
-                rr = self.ra - 0.004 + reach * wide * max(q, 0) + min(q, 0) * 0.1
-                p = np.stack([z + rr * np.cos(a), self.R + rr * np.sin(a)], 1)
+                rr = ra - 0.004 + reach * wide * max(q, 0) + min(q, 0) * 0.1
+                p = np.stack([z + rr * np.cos(a), R + rr * np.sin(a)], 1)
                 p[:, 1] = np.minimum(p[:, 1], self.ytop(p[:, 0]) - 0.045)
                 D = s.inv('zy', p, (s.S(1.02), s.S(3.98), 0, s.height * 0.999))
                 X = s.P(D)
@@ -869,8 +989,8 @@ class Car:
             self.m.add(part, 'paint', Q, N, T, prio=0)
             if not far:
                 for ai in np.linspace(a0 + 0.35, math.pi - a0 - 0.35, 6):
-                    rr = self.ra + reach * 0.8
-                    p = np.array([[z + rr * math.cos(ai), self.R + rr * math.sin(ai)]])
+                    rr = ra + reach * 0.8
+                    p = np.array([[z + rr * math.cos(ai), R + rr * math.sin(ai)]])
                     p[:, 1] = np.minimum(p[:, 1], self.ytop(p[:, 0]) - 0.07)
                     P, Nn = self.at(s, s.inv('zy', p, (s.S(1.02), s.S(3.98), 0, s.height * 0.999))[0])
                     x = P[0] + (self._over_x(zi) - P[0]) * 0.2
@@ -882,8 +1002,9 @@ class Car:
 
     def arch_x(self, i):
         """Width of the body at the shoulders of the arch; the tyres line up with it."""
-        q = self.ra * 0.74
-        return max(float(np.mean([self.on_side(self.za[i] + d, self.R + q)[0][0] for d in (-q, q)])), self.on_side(self.za[i], self.R + self.ra + 0.01)[0][0])
+        R, ra = self.axle(self.za[i])
+        q = ra * 0.74
+        return max(float(np.mean([self.on_side(self.za[i] + d, R + q)[0][0] for d in (-q, q)])), self.on_side(self.za[i], R + ra + 0.01)[0][0])
 
     # ------------------------------------------------------------------------------------------------ meta
     def meta(self):
@@ -892,8 +1013,10 @@ class Car:
         kx, k, Y, Z = getattr(self, 'warped', (1, 1, lambda y: y, lambda z: z))
         if self.TARGET: o.update(self.TARGET)
         ty = self.TYRE * k
-        track = [2 * (v * kx - self.SINK - ty / 2) for v in x]
-        wide = [2 * ((self._over_x(i)) * kx - 0.012 - ty * 0.5 * 1.18) for i in (0, 1)]
+        rw = (1, self.REAR_WHEEL)
+        track = [2 * (v * kx - self.SINK - ty * w / 2) for v, w in zip(x, rw)]
+        wide = [2 * ((self._over_x(i)) * kx - 0.012 - ty * rw[i] * 0.5 * 1.18) for i in (0, 1)]
+        if self.REAR_WHEEL != 1: self.extra['rearWheel'] = self.REAR_WHEEL
         z0 = np.linspace(-self.L / 2, self.L / 2, 200)
         z = np.linspace(-o['L'] / 2, o['L'] / 2, 33)
         sh = np.interp(z, Z(z0), Y(self.shoulder(z0)))

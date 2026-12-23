@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { toonMaterial, softBlend } from '../look'
 import { EDGE, type Track } from '../track'
 import type { TrackIndex } from './trackIndex'
-import { at, Geo, type Part } from './geo'
+import { at, Geo, isJetty, type Part } from './geo'
 import { BRANDS, SIGN_GLSL, signUv } from './signs'
 import { CURB, SIDEWALK, SIDEWALK_START, type RoadStyle } from './style'
 
@@ -134,7 +134,7 @@ export class Boxes {
 
 export function buildBarriers(ps: Part[], st: RoadStyle, index: TrackIndex, signTex: THREE.Texture, quality: 'low' | 'high', night: number, rnd: () => number): THREE.Object3D[] {
     const out: THREE.Object3D[] = []
-    const conc = barGeo(), rail = barGeo(), mesh = barGeo(), foot = barGeo(), belt = barGeo(), core = barGeo()
+    const conc = barGeo(), rail = barGeo(), mesh = barGeo(), foot = barGeo(), belt = barGeo(), core = barGeo(), logs = barGeo()
     const posts = new Boxes(), signs = new Signs(signTex)
     const tyres: THREE.Matrix4[] = []
     const refl: THREE.Matrix4[] = []
@@ -142,7 +142,7 @@ export function buildBarriers(ps: Part[], st: RoadStyle, index: TrackIndex, sign
     let brandAt = Math.floor(rnd() * st.brands.length)
 
     for (const p of ps) for (const side of [-1, 1]) {
-        const t = p.t, L = t.ds
+        const t = p.t, L = t.ds, timber = st.timber || isJetty(p)
         const pos = (i: number, d: number, h: number) => P.set(t.px[i] + t.rx[i] * side * (wallOf(t, side, i) + d), t.py[i] + h, t.pz[i] + t.rz[i] * side * (wallOf(t, side, i) + d)).clone()
         // ---- concrete with boards
         runs(p, side, EDGE.wall, (a, b) => {
@@ -165,11 +165,16 @@ export function buildBarriers(ps: Part[], st: RoadStyle, index: TrackIndex, sign
         // ---- guard rail: W beam on posts
         runs(p, side, EDGE.rail, (a, b) => {
             const beam = (h: number): [number, number][] => [[0.07, h - 0.17], [0.0, h - 0.11], [0.0, h - 0.07], [0.06, h - 0.01], [0.06, h + 0.01], [0.0, h + 0.07], [0.0, h + 0.11], [0.07, h + 0.17]]
-            extrude(rail, p, side, a, b, beam(0.62), true)
-            for (let i = a; i <= b; i += 2) { const q = pos(i, 0.16, 0.38); posts.box(q.x, q.y, q.z, 0.13, 0.98, 0.10, t.yaw[i], '#8d939e') }
+            if (timber) {
+                for (const h of [0.42, 0.84]) extrude(logs, p, side, a, b, [[0.04, h - 0.15], [-0.02, h - 0.07], [-0.02, h + 0.05], [0.05, h + 0.13], [0.16, h + 0.13], [0.22, h], [0.16, h - 0.15], [0.04, h - 0.15]])
+                for (let i = a; i <= b; i += 2) { const q = pos(i, 0.32, 0.45); posts.box(q.x, q.y, q.z, 0.24, 1.3, 0.22, t.yaw[i], '#6b4c38') }
+            } else {
+                extrude(rail, p, side, a, b, beam(0.62), true)
+                for (let i = a; i <= b; i += 2) { const q = pos(i, 0.16, 0.38); posts.box(q.x, q.y, q.z, 0.13, 0.98, 0.10, t.yaw[i], '#8d939e') }
+            }
             for (let i = a; i <= b; i += 4) { const q = pos(i, 0.05, 0.86); refl.push(new THREE.Matrix4().makeRotationY(t.yaw[i]).setPosition(q)) }
             // buried ends
-            for (const i of [a, b]) { const q = pos(i, 0.05, 0.62); posts.box(q.x, q.y, q.z, 0.16, 0.42, 0.30, t.yaw[i], '#f4b52c') }
+            if (!timber) for (const i of [a, b]) { const q = pos(i, 0.05, 0.62); posts.box(q.x, q.y, q.z, 0.16, 0.42, 0.30, t.yaw[i], '#f4b52c') }
         })
         // ---- chain-link fence on a concrete foot
         runs(p, side, EDGE.fence, (a, b) => {
@@ -224,6 +229,15 @@ export function buildBarriers(ps: Part[], st: RoadStyle, index: TrackIndex, sign
             c *= 1.0 - 0.14 * step(0.03, vBar.z);
             float sm = nrNoise(vec2(s * 0.35, vBar.y * 14.0)); c = mix(c, vec3(0.42, 0.30, 0.24), 0.45 * smoothstep(0.80, 0.84, sm) * (1.0 - smoothstep(0.2, 1.0, fs)));
             c *= 1.0 - 0.35 * (1.0 - smoothstep(0.02, 0.02 + fs, min(x, 4.0 - x))) * min(1.0, 0.06 / fs);
+            diffuseColor.rgb = c;` },
+    }))
+    add(logs, toonMaterial({
+        name: 'logs', glsl: { ...BAR_V, key: 'logs', albedo: /* glsl */`
+            // split logs of 4 m, pale where they were cut, darker in the joints
+            float s = vBar.x, fs = max(fwidth(s), 1e-4), x = fract(s / 4.0) * 4.0, id = nrHash(vec2(floor(s / 4.0), vBar.w + floor(vBar.y * 2.0)));
+            vec3 c = mix(vec3(0.33, 0.185, 0.105), vec3(0.43, 0.27, 0.16), id);
+            c *= 1.0 - 0.16 * step(0.58, nrNoise(vec2(s * 0.5, vBar.y * 26.0 + vBar.z * 20.0))) * (1.0 - smoothstep(0.2, 1.0, fs));
+            c *= 1.0 - 0.5 * (1.0 - smoothstep(0.04, 0.04 + fs, min(x, 4.0 - x))) * min(1.0, 0.1 / fs);
             diffuseColor.rgb = c;` },
     }))
     const net = add(mesh, softBlend(toonMaterial({

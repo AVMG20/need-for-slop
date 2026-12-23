@@ -5,14 +5,14 @@ import { breathe } from '../road/geo'
 import { Drape } from './drape'
 import { balloon, blimp, boat, ferrisWheel, gondolas, gulls, helicopter, Rail, smoke, train, windTurbine } from './life'
 import type { Placer, Side } from './place'
-import { flag, lotsAlong, junctions, parkCar, poles, raceDay, sideStreets, sidewalk, town, WARM, wire } from './town'
+import { flag, lotsAlong, junctions, parkCar, poles, raceDay, shortcutLamps, sideStreets, sidewalk, town, WARM, wire } from './town'
 
 export type Dress = (p: Placer) => Promise<void>
 const BOX = ['#b8412f', '#2f6fa0', '#d8902a', '#4a7f5a', '#d6d2c6', '#5a6a8a', '#2f8a94', '#8a3f35']
-const SIDES: Side[] = [-1, 1]
+export const SIDES: Side[] = [-1, 1]
 
 /** Trees in loose groups, thicker away from the road. */
-async function woods(p: Placer, kinds: string[], from: number, to: number, density: number, o: { s?: [number, number], slope?: number, s0?: number, s1?: number, tint?: string[], min?: number, side?: Side } = {}) {
+export async function woods(p: Placer, kinds: string[], from: number, to: number, density: number, o: { s?: [number, number], slope?: number, s0?: number, s1?: number, tint?: string[], min?: number, side?: Side } = {}) {
     await p.scatter(from, to, density, (x, z, _d, _s, sd) => {
         if (o.side && sd !== o.side) return
         const n = Math.sin(x * 0.031 + 2) * Math.sin(z * 0.027) + Math.sin(x * 0.011 - z * 0.017)
@@ -21,30 +21,32 @@ async function woods(p: Placer, kinds: string[], from: number, to: number, densi
     }, o.s0, o.s1)
 }
 /** Low stuff close to the road: shrubs, grass, stones. */
-async function ground(p: Placer, kinds: [string, number][], from: number, to: number, density: number, o: { slope?: number, s?: [number, number], sink?: number, s0?: number, s1?: number, tint?: string[] } = {}) {
+export async function ground(p: Placer, kinds: [string, number][], from: number, to: number, density: number, o: { slope?: number, s?: [number, number], sink?: number, s0?: number, s1?: number, tint?: string[] } = {}) {
     const sum = kinds.reduce((a, k) => a + k[1], 0)
     await p.scatter(from, to, density, (x, z) => {
         if (p.slope(x, z, 1) > (o.slope ?? 0.8) || !p.ctx.index.clear(x, z, 0.8, 0.5) || !p.free(x, z, 0, 1, 1) || !p.dry(x, z, 0.8)) return
         let r = p.rnd() * sum, name = kinds[0][0]; for (const [k, w] of kinds) { if ((r -= w) <= 0) { name = k; break } }
+        // long things lie at any angle: keep all of them behind the barrier
+        const R = p.pool.asset(name).radius * 1.15; if (R > 1.7 && !p.ctx.index.clear(x, z, R, 0.2)) return
         p.pool.put(name, x, p.ground(x, z) - (o.sink ?? 0.05), z, { ry: p.rnd() * 6.3, s: p.range(...(o.s ?? [0.75, 1.3])), tint: o.tint ? p.pick(o.tint) : undefined })
     }, o.s0, o.s1)
 }
 /** Big thing straight ahead when a corner comes up. */
-function ahead(p: Placer, i: number, name: string, off: number, o: Parameters<Placer['put']>[4] & { turn?: number } = {}): boolean {
+export function ahead(p: Placer, i: number, name: string, off: number, o: Parameters<Placer['put']>[4] & { turn?: number } = {}): boolean {
     const c = p.corners[i]; if (!c) return false
     for (const k of [0, 10, 22, 36]) { const v = p.sightline(c, off + k); if (p.put(name, v.x, v.z, v.ry + (o.turn ?? 0), { streets: true, ...o })) return true }
     return false
 }
-function billboards(p: Placer, list: number[], name = 'billboard_mono', off = 9) {
+export function billboards(p: Placer, list: number[], name = 'billboard_mono', off = 9) {
     for (const i of list) ahead(p, i, name, off, { foot: [12, 2] })
 }
 /** Overhead piece across the race road at distance s. */
-function over(p: Placer, name: string, s: number, o: { accent?: string, tint?: string, s?: [number, number, number], y?: number, flip?: boolean } = {}) {
+export function over(p: Placer, name: string, s: number, o: { accent?: string, tint?: string, s?: [number, number, number], y?: number, flip?: boolean } = {}) {
     const f = p.t.frameAt(s), i = p.t.idxAt(s), mid = (p.t.wallR[i] - p.t.wallL[i]) / 2
     p.pool.put(name, f.pos.x + f.right.x * mid, f.pos.y + (o.y ?? 0), f.pos.z + f.right.z * mid, { ry: Math.atan2(-f.tan.x, -f.tan.z) + (o.flip ? Math.PI : 0), accent: o.accent, tint: o.tint, s: o.s })
 }
 /** Distance along the track of the point closest to (x, z). */
-const sOf = (p: Placer, x: number, z: number) => p.t.project(x, z, -1).s
+export const sOf = (p: Placer, x: number, z: number) => p.t.project(x, z, -1).s
 const dtown = (x: number, z: number): [number, number] => { const c = Math.cos(-0.14), s = Math.sin(-0.14); return [x * c - z * s, x * s + z * c] }
 
 // ---- 1. Harbor Loop ------------------------------------------------------------------------------------------------------
@@ -195,6 +197,7 @@ const downtown: Dress = async p => {
     await breathe(); fillGaps(p, 5.4, WARM)
     await woods(p, ['tree_plane_a', 'tree_plane_b', 'tree_oak'], 6, 60, 3.2, { min: -2 })
     await ground(p, [['shrub_a', 2], ['shrub_b', 1], ['shrub_flower', 1]], 5, 30, 4)
+    shortcutLamps(p, 'lamp_classic', 24, 12, '#ffbd78', 1.2)
     await breathe(); billboards(p, [1, 3, 5, 6], 'billboard_mono', 6)
     await sideStreets(p, { cars: 0.62, trees: ['tree_street', 'tree_plane_b'], lamp: 'lamp_city', range: 150 })
     gulls(p, -190, 34, 306, 8, 30)
@@ -255,12 +258,21 @@ const foundry: Dress = async p => {
     await town(p, { range: 220 })
     // scrapyard inside the shortcut
     await breathe(); for (let i = 0; i < 70; i++) { const x = -1290 + p.range(-110, 110), z = 650 + p.range(-90, 100); if (p.ctx.index.clear(x, z, 2.5, 1.4)) { if (p.chance(0.45)) { if (p.free(x, z, 0, 4, 4)) { const y = p.ground(x, z), a = p.rnd() * 6; p.reserve(x, z, 0, 4, 4); for (let k = 0; k < p.range(1, 3.6); k++) parkCar(p, x + p.range(-0.3, 0.3), y + k * 1.05, z + p.range(-0.3, 0.3), a + p.range(-0.3, 0.3), ['hatch', 'saloon', 'estate']) } } else p.put(p.pick(['pallets', 'barrels', 'dumpster', 'container_20', 'rock_c']), x, z, p.rnd() * 6, { tint: p.pick(BOX), accent: '#4c5f3a', margin: 1.4 }) } }
+    // rows of wrecks, crushed boxes and a crane right along the shortcut
+    { const b = p.t.branches[0], u = b.track; for (let k = 0, d = b.bFrom + 16; d < b.bTo - 16; d += 9.5, k++) for (const side of SIDES) {
+        await (k % 6 ? null : breathe()); const f = u.frameAt(d), i = u.idxAt(d), at = (off: number): [number, number] => { const l = side * ((side < 0 ? u.wallL[i] : u.wallR[i]) + off); return [f.pos.x + f.right.x * l, f.pos.z + f.right.z * l] }, ry = Math.atan2(-side * f.right.x, -side * f.right.z)
+        const q = (k * 3 + (side > 0 ? 2 : 0)) % 7, [x, z] = at(q === 5 ? 9 : 5.2)
+        if (q === 5) { p.put('crane_rtg', x, z, ry + Math.PI / 2, { accent: '#e0a02c', s: 0.62, margin: 1.4 }); continue }
+        if (q === 3) { p.put('container_20', x, z, ry + p.range(-0.3, 0.3), { tint: p.pick(BOX), margin: 1.4 }); continue }
+        for (const [o, n] of [[3.9, 3.4], [9.4, 4.6]] as const) { const [a, c] = at(o); if (!p.ok(a, c, ry, 5, 5, 1.4)) continue; const y = p.ground(a, c), t = ry + Math.PI / 2 + p.range(-0.12, 0.12); p.reserve(a, c, ry, 5, 5); for (let j = 0; j < p.range(1.6, n); j++) parkCar(p, a + p.range(-0.25, 0.25), y + j * 1.05, c + p.range(-0.25, 0.25), t + p.range(-0.15, 0.15), ['hatch', 'saloon', 'estate']) }
+    } }
     const puffs = (n: string, x: number, y: number, z: number) => { if (n === 'chimney_brick') smoke(p, x, y + 41.5, z, { r: 1.9, wind, color: '#cfc9c6' }); if (n === 'chimney_steel' && p.chance(0.5)) smoke(p, x, y + 31, z, { r: 1.2, wind, n: 6 }) }
     await breathe(); fillRow(p, ['chimney_brick', 'chimney_steel', 'silos', 'tank_sphere', 'chimney_brick'], [9, 16], 118, { tints: ['#b9674a', '#c98a62', '#d9b98c'], accents: ['#d8402c', '#e0a02c'], s: [0.95, 1.05], done: puffs })
     await breathe(); fillRow(p, ['factory_hall', 'warehouse_b', 'warehouse_a', 'factory_hall', 'silos', 'tank_a', 'tank_a', 'tank_sphere'], [6, 13], 21, { tints: ['#a9b7bd', '#c9b48e', '#b9674a', '#d5d0c2', '#a9553f', '#7f95a8'], accents: ['#c8553a', '#e0a02c', '#3f7f8c', '#d8402c'], s: [0.8, 1.05] })
     await breathe(); await breathe(); greens(p)
     await breathe(); billboards(p, [1, 4, 7, 9])
     await breathe(); p.along(36, (s, side) => { p.lamp('lamp_highway', s, side, 1.5) }, { stagger: true })
+    shortcutLamps(p, 'lamp_highway', 38, 15, '#ffc98a')
     await breathe(); poles(p, 1, 4.4, { step: 40 })
     await breathe(); p.along(15, (s, side) => { p.beside(p.pick(['pallets', 'barrels', 'container_20', 'dumpster', 'barrels', 'forklift', 'shrub_dry', 'grass_dry']), s, side, p.range(1.8, 4), { turn: p.range(-0.5, 0.5), tint: p.pick(BOX), accent: p.pick(['#c8553a', '#3f7f8c']), margin: 0.9 }) }, { stagger: true })
     await ground(p, [['shrub_dry', 3], ['grass_dry', 5], ['rock_c', 1]], 1.5, 30, 14)
@@ -355,7 +367,7 @@ const coast: Dress = async p => {
     if (p.night) helicopter(p, '#1d3f77', 44)
 }
 /** Open rock gallery over the road from s0 to s1; `open` is the side with the view. */
-function gallery(p: Placer, s0: number, s1: number, open: Side) {
+export function gallery(p: Placer, s0: number, s1: number, open: Side) {
     const t = p.t, X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), m = new THREE.Matrix4(), hw0 = p.pool.asset('gallery').meta.hw as number, n = Math.round((s1 - s0) / 8)
     for (let k = 0; k <= n; k++) {
         const s = s0 + k * 8, f = t.frameAt(s), i = t.idxAt(s), need = Math.max(t.wallL[i], t.wallR[i]) + 0.9, w = need / hw0
@@ -400,6 +412,17 @@ const ring: Dress = async p => {
     await breathe(); p.along(24, (s, side, k) => { flag(p, s, side, 0.9, ['#d8262c', '#f6f3ec', col, '#e0a02c'][k % 4]) }, { stagger: true })
     await breathe(); p.along(33, (s, side) => { if (p.chance(0.5)) p.beside(p.pick(['tent', 'tent', 'food_truck', 'hay', 'tent', 'race_truck']), s, side, p.range(6, 10), { accent: p.pick(['#d8262c', col, '#27507d', '#d98e2b']), tint: '#f3e6cf' }) }, { stagger: true })
     await breathe(); p.along(9, (s, side) => { if (p.chance(0.25)) p.beside('hay', s, side, 1.0, { margin: 0.7, foot: [4, 0.8] }) })
+    // the infield cut: its own masts, fans on the banks, trees behind them
+    shortcutLamps(p, 'floodlight', 62, 25, '#fff0d0', 3)
+    { const b = t.branches[0], u = b.track; for (let k = 0, d = b.bFrom + 18; d < b.bTo - 18; d += 11.5, k++) for (const side of SIDES) {
+        const f = u.frameAt(d), i = u.idxAt(d), ry = Math.atan2(-side * f.right.x, -side * f.right.z), at = (off: number): [number, number] => { const l = side * ((side < 0 ? u.wallL[i] : u.wallR[i]) + off); return [f.pos.x + f.right.x * l, f.pos.z + f.right.z * l] }
+        const v = (k + (side > 0 ? 3 : 0)) % 6, [x, z] = at(v === 4 ? 5.6 : 2.4)
+        if (v < 2) p.put('crowd_' + 'abc'[k % 3], x, z, ry, { foot: [9.2, 2.6], margin: 0.8 })
+        else if (v === 2) p.put('flag_feather', x, z, ry, { accent: [col, '#d8262c', '#e0a02c'][k % 3], tint: '#f8f5ee', foot: [0.7, 0.5], margin: 0.8 })
+        else if (v === 4) p.put(p.pick(['tent', 'food_truck', 'race_truck']), x, z, ry, { accent: p.pick(['#d8262c', col, '#27507d']), tint: '#f3e6cf', margin: 1.2 })
+        else p.put('hay', x, z, ry, { margin: 0.8, foot: [4, 0.8] })
+        const [a, c] = at(p.range(12, 26)); p.put(p.pick(['tree_plane_a', 'tree_oak', 'tree_plane_b']), a, c, p.rnd() * 6, { foot: [3, 3], s: p.range(0.85, 1.25), margin: 2 })
+    } }
     await town(p, { range: 240, skip: l => { const q = t.project(l.x, l.z, -1); return Math.abs(t.deltaS(S + 60, q.s)) < 260 && Math.abs(q.lat) < 70 } }); await breathe(); greens(p)
     await woods(p, ['tree_plane_a', 'tree_oak', 'tree_plane_b', 'tree_plane_a', 'tree_cypress_b'], 9, 120, 2.2, { min: -0.4 })
     await ground(p, [['shrub_a', 3], ['shrub_b', 2], ['shrub_flower', 1], ['grass_green', 5]], 2, 40, 9)

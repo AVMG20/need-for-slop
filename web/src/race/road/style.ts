@@ -29,6 +29,8 @@ export interface RoadStyle {
     brands: string[]
     /** 0..1 */
     cracks: number
+    /** guard rails and bridge decks of timber */
+    timber?: boolean
 }
 
 const city: RoadStyle = {
@@ -45,6 +47,9 @@ export const ROAD_STYLES = {
     coast: { ...city, kind: 'highway', asphalt: '#84868a', patch: '#73767d', gutter: '#a29d93', verge: '#b3ab78', vergeDark: '#a39c69', gravel: '#d8c59c', centreStyle: 0, lanes: 4, sidewalk: false, wall: '#dcd8cd', wallStripe: '#1c8ca6', brands: ['palmera', 'fizz', 'bayline', 'radio'], cracks: 0.35 },
     ring: { ...city, kind: 'circuit', asphalt: '#64666e', patch: '#595b64', gutter: '#82848b', verge: '#8fb05f', vergeDark: '#7f9f54', gravel: '#dcc79c', centreStyle: 3, lanes: 1, sidewalk: false, kerbs: true, wall: '#e4e2dc', wallStripe: '#d8262c', brands: ['logo', 'hexoil', 'zenko', 'torko', 'fizz', 'mira', 'grid', 'radio'], cracks: 0.1 },
     summit: { ...city, kind: 'mountain', asphalt: '#787b80', patch: '#696d74', gutter: '#86877f', dirt: '#8f7a5c', dirtDark: '#756047', gravel: '#a8a090', verge: '#6f9160', vergeDark: '#5d7f53', centreStyle: 2, lanes: 2, sidewalk: false, wall: '#c9cbc8', wallStripe: '#d8a02a', brands: ['zenko', 'mira', 'grid'], cracks: 1 },
+    forest: { ...city, kind: 'rural', asphalt: '#767c7f', patch: '#676e73', gutter: '#7d765c', dirt: '#a97c56', dirtDark: '#865c40', gravel: '#b3a383', verge: '#64894a', vergeDark: '#54783f', centre: '#ece6d6', centreStyle: 1, lanes: 2, sidewalk: false, wall: '#b9b4a8', wallStripe: '#4f8a3a', brands: ['zenko', 'torko', 'grid'], cracks: 1, timber: true },
+    island: { ...city, kind: 'rural', asphalt: '#7f7c82', patch: '#6f6c74', gutter: '#8f867c', dirt: '#a58a66', dirtDark: '#83694c', gravel: '#c9b795', verge: '#8c9560', vergeDark: '#8b7a72', centre: '#f4f2ea', centreStyle: 1, lanes: 2, sidewalk: false, wall: '#b7b0a8', wallStripe: '#d9577a', brands: ['bayline', 'mira', 'radio', 'zenko'], cracks: 0.7 },
+    airfield: { ...city, kind: 'highway', asphalt: '#83868a', patch: '#74787d', gutter: '#8f9294', verge: '#a9aaa6', vergeDark: '#9c9d9a', centreStyle: 3, lanes: 1, sidewalk: false, wall: '#dfdfda', wallStripe: '#e8702a', brands: ['bayline', 'hexoil', 'zenko', 'radio', 'grid', 'fizz'], cracks: 0.7 },
 } satisfies Record<string, RoadStyle>
 
 export type RoadStyleId = keyof typeof ROAD_STYLES

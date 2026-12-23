@@ -6,7 +6,7 @@ import { Track } from '../../web/src/race/track'
 import { Vehicle, STEP, NO_INPUT, type CarInput } from '../../web/src/race/vehicle'
 
 /** ROUND=1 for the tracks as they are after a prestige. */
-export async function catalog(): Promise<Catalog> { const c = await (await fetch('http://localhost:8080/api/catalog')).json(); applyRound(c, +(process.env.ROUND ?? 0)); return c }
+export async function catalog(): Promise<Catalog> { const c = await (await fetch((process.env.API ?? 'http://localhost:8080') + '/api/catalog')).json(); applyRound(c, +(process.env.ROUND ?? 0)); return c }
 export async function cars(): Promise<CarDef[]> { return (await catalog()).cars.filter(c => !c.comingSoon) }
 
 export function statsAt(c: CarDef, t: number): CarStats {

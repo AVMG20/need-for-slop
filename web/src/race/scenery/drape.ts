@@ -8,7 +8,8 @@ export class Drape {
     private col: number[] = []
     private idx: number[] = []
     private c = new THREE.Color()
-    constructor(readonly p: Placer) {}
+    /** `slab` = size of the concrete slabs drawn in its joints, 0 = plain */
+    constructor(readonly p: Placer, private slab = 0, private turn = 0) {}
 
     /** Rectangle around (x, z), split in cells of about `step` metres; cells on the race corridor are left out. */
     rect(x: number, z: number, ry: number, w: number, d: number, color: string, lift = 0.06, step = 3) {
@@ -49,7 +50,14 @@ export class Drape {
         const g = new THREE.BufferGeometry()
         g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3)); g.setIndex(this.idx)
         g.computeVertexNormals()
-        const m = toonMaterial({ vertexColors: true, ink: 0, soft: 0.1, polygonOffset: -1, name: 'drape' }), o = new THREE.Mesh(g, m)
+        const m = toonMaterial({
+            vertexColors: true, ink: 0, soft: 0.1, polygonOffset: -1, name: 'drape',
+            ...(this.slab ? { glsl: { key: 'slabs', uniforms: { uSlab: { value: new THREE.Vector3(Math.cos(this.turn), Math.sin(this.turn), this.slab) } }, parsFragment: 'uniform vec3 uSlab;', albedo: /* glsl */`
+                vec2 sq = vec2(vWorld.x * uSlab.x - vWorld.z * uSlab.y, vWorld.x * uSlab.y + vWorld.z * uSlab.x) / uSlab.z, sf = max(fwidth(sq), vec2(1e-4)), sd = abs(fract(sq + 0.5) - 0.5);
+                float sh = nrHash(floor(sq)), st = nrNoise(vWorld.xz * 0.35) * 0.6 + nrNoise(vWorld.xz * 1.3) * 0.4;
+                diffuseColor.rgb *= 0.96 + 0.07 * sh - 0.10 * step(0.93, sh) - 0.07 * smoothstep(0.62, 0.66, st);
+                vec2 sj = 1.0 - smoothstep(vec2(0.008), vec2(0.008) + sf, sd); diffuseColor.rgb *= 1.0 - 0.30 * max(sj.x, sj.y) * min(1.0, 0.02 / max(sf.x, sf.y));` } } : {}),
+        }), o = new THREE.Mesh(g, m)
         o.receiveShadow = true; o.name = 'drape'
         parent.add(o)
         return () => { o.removeFromParent(); g.dispose(); m.dispose() }

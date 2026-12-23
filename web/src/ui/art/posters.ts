@@ -32,7 +32,10 @@ const DAY: Record<string, Pal> = {
     'foundry-circuit': day('#f3c98b', '#f9e2b8', '#fff2cc', '#d9a777', '#b1714f', '#6a3f3b', '#8b5346', '#a08a72'),
     'canyon-run': day('#f7b267', '#fbd69c', '#fff1c9', '#e08e5a', '#c4603c', '#8e3b2c', '#d9764a', '#d99a5f'),
     'coastal-highway': day('#7fd0ea', '#d8f1ee', '#fff7dc', '#8cc7cf', '#5c9f8e', '#3f7a5a', '#6fa65e', '#d8c391', '#1fa3bd'),
+    'island-bridge': day('#7fa9d2', '#ffd694', '#fff2cb', '#a99cba', '#7f8a62', '#2f5a52', '#6fa394', '#80757c', '#356b93'),
     'midnight-ring': day('#f39a7b', '#f9c9a0', '#ffe9b8', '#c9829a', '#8f6190', '#4f3f6e', '#7a5a88', '#8f8390'),
+    'pinewood-trail': day('#a4d2cb', '#f3efc8', '#fff6d0', '#9fc9b4', '#5f9a7c', '#1f4b3a', '#35704a', '#7ea552'),
+    'runway-rush': day('#6f8fab', '#f1e8cc', '#fff6dc', '#b4c4ca', '#8399a8', '#33475c', '#dfe3e2', '#8da868'),
     'summit-pass': day('#a9cfe8', '#e3eff2', '#ffffff', '#9db6cc', '#6f8bab', '#3f5a6c', '#54806a', '#7f9a6d'),
 }
 /** Night keeps a trace of the place's own colour, so tracks still look different in the dark. */
@@ -40,7 +43,10 @@ const NIGHTS: Record<string, Partial<Pal>> = {
     'foundry-circuit': { glow: '#4a3658', far: '#3a2f55', mid: '#33253f', near: '#1e1629', ground: '#221c35' },
     'canyon-run': { glow: '#4d3a63', far: '#4a3355', mid: '#3a2442', near: '#23152c', nearLit: '#4e3050', ground: '#33223c' },
     'coastal-highway': { glow: '#2f5c80', far: '#254a68', mid: '#1b3a4d', near: '#122936', ground: '#203a4c', water: '#1f5478' },
+    'island-bridge': { sky: '#121b3c', glow: '#4d446c', far: '#3a3a66', mid: '#232a44', near: '#162c38', nearLit: '#2c5258', ground: '#1c2238', water: '#14294f' },
     'midnight-ring': { glow: '#3d3470', far: '#342e66', mid: '#261f50', near: '#161233', ground: '#1f1a40' },
+    'pinewood-trail': { sky: '#0f2a34', glow: '#2b5a5a', far: '#24504e', mid: '#183b3a', near: '#0a201f', nearLit: '#14332e', ground: '#17352d' },
+    'runway-rush': { glow: '#4a4a72', far: '#3a3f68', mid: '#2a3050', near: '#141a2e', ground: '#1f2c38', road: '#10141f' },
     'summit-pass': { glow: '#3a5278', far: '#35507a', mid: '#263d61', near: '#13233a', nearLit: '#1d3448', ground: '#1a2d44' },
 }
 const SOON = day('#cfd3d0', '#dedfd9', '#efede4', '#bcc1bf', '#a5abab', '#868d8f', '#959c9c', '#aeb0a8', '#aab6b8')
@@ -96,10 +102,33 @@ const SCENES: Record<string, (p: Pal) => string> = {
         rect(0, 262, 640, 138, p.ground) + path('M640 250c-160-34-300-34-420 0s-160 90-240 150h230c10-60 60-90 150-106s180-12 280 6z', p.road) + path('M640 250c-160-34-300-34-420 0s-160 90-240 150v-14c70-54 120-108 236-140s270-34 424-6z', p.near) + path('M640 276c-130-18-240-16-330 10s-130 60-160 114h12c30-50 66-82 152-106s200-26 326-8z', p.line) + [240, 380, 520].map(x => rect(x, 150, 5, 86, p.near) + rect(x, 150, 34, 4, p.near) + (p.lit === 'none' ? '' : `<circle cx="${x + 34}" cy="156" r="6" fill="${p.lit}"/>`)).join(''),
     'summit-pass': p => path('M0 270 90 150l50 50 90-130 80 110 60-60 120 150z', p.far) + path('M170 300 330 60l60 90 30-24 150 174z', p.mid) + path('M330 60l60 90-24-10-14 22-26-30-22 26-20-4zM230 70l34 48-20-6-14 14-22-22z', '#fff', p.lit === 'none' ? .95 : .55) +
         rect(0, 290, 640, 110, p.ground) + path('M0 300c100-50 200-40 330-10s210 20 310-16v126H0z', p.nearLit) + path('M420 252c-90 0-160 8-160 20s170 10 170 26-240 14-250 40-10 40-30 62h200c0-40 220-46 220-90s-150-24-150-40 40-18 0-18z', p.road) + pine(60, 340, 1.500, p.near) + pine(112, 322, 1.100, p.near) + pine(560, 330, 1.400, p.near) + pine(606, 352, 1.800, p.near) + pine(510, 306, .9, p.near),
-    'runway-rush': p => skyline(p, 250, 10, 40, 60, p.far, p.far, 3) + rect(0, 246, 640, 154, p.ground) + path('M470 262v-110h-16l6-34h52l6 34h-16v110z', p.near) + rect(464, 124, 44, 18, p.line) + road(p, 280, 246, -60, 560),
+    'runway-rush': p => {
+        const lit = p.lit === 'none', hull = lit ? '#eef0ee' : '#3a4664', stripe = lit ? '#e0702a' : '#7a4630'
+        return skyline(p, 252, 8, 30, 40, p.far, p.far, 3) + path('M0 252v-26q60-44 120 0v26zM126 252v-22q48-36 96 0v22z', p.mid) + rect(22, 226, 76, 26, p.near) + rect(150, 230, 50, 22, p.near) + (lit ? '' : [30, 48, 66, 84].map(x => rect(x, 231, 9, 6, p.lit)).join('')) +
+            path('M246 252l4-92h-10l-6-26h36l-6 26h-10l4 92z', p.near) + rect(236, 138, 32, 14, lit ? p.line : p.lit) + rect(251, 116, 2, 18, p.near) + rect(0, 250, 640, 150, p.ground) + road(p, 318, 250, -150, 700) +
+            [-3, -2, -1, 1, 2, 3].map(k => path(`M${297 + k * 25 - 7} 322h14L${284 + k * 38 + 12} 366h-24z`, p.line)).join('') +
+            path('M640 206H470q-40 2-62 26-6 14 10 18l40 6h202z', hull) + path('M640 226H436l-14 10h218z', stripe) + path('M410 232q8-10 20-15l12 2-8 12z', p.near) + path('M640 176 520 208l-14 12 134-18z', lit ? '#c9d0d3' : '#2c3754') + path('M540 214h44q8 8 0 18h-44q-8-9 0-18z', hull) + path('M540 214q-8 9 0 18 6-9 0-18z', p.near) +
+            [456, 560, 580].map(x => rect(x, 250, 5, 10, p.near) + `<circle cx="${x + 2}" cy="262" r="7" fill="${p.near}"/>`).join('') + (lit ? '' : [40, 110, 520, 590].map(x => `<circle cx="${x}" cy="${x < 300 ? 300 : 306}" r="4" fill="#5a8dff"/>`).join(''))
+    },
     'dust-devil': p => path('M0 280c120-60 200-20 300-50s200-20 340 10v60H0z', p.far) + path('M0 300c160-40 260 10 380-20s200-10 260 0v120H0z', p.ground) + path('M120 320v-100a12 12 0 0 1 24 0v100zM96 250v-20h10v24h16v10h-20zM164 240v-24h-10v28h-12v10h16z', p.near) + road(p, 400, 282, 200, 660),
-    'pinewood-trail': p => path('M0 260c160-80 320-60 640-10v50H0z', p.far) + Array.from({ length: 13 }, (_, i) => pine(i * 54, 280, 1.900 + (i % 3) * .5, i % 2 ? p.mid : p.near)).join('') + rect(0, 276, 640, 124, p.ground) + road(p, 330, 272, 160, 520) + pine(60, 370, 3, p.near) + pine(590, 370, 3.200, p.near),
-    'island-bridge': p => rect(0, 236, 640, 164, p.water) + path('M420 240c40-40 90-50 130-30s60 30 90 30z', p.mid) + path('M150 330V90h14v240zM430 280V130h10v150z', p.near) + path('M157 96C220 240 380 240 435 134l4 3C384 254 214 254 154 104zM150 96C120 170 60 220 0 240v-6C60 212 116 160 146 92zM438 132c30 60 70 90 120 104h-14c-46-16-80-46-108-100z', p.near) + path('M0 290 640 232v12L0 312z', p.road),
+    'pinewood-trail': p => path('M0 236c90-60 190-70 300-34s220 10 340-46v144H0z', p.far) + Array.from({ length: 17 }, (_, i) => pine(i * 41 - 6, 268 + (i * 7 % 3) * 5, 1.150 + (i * 5 % 4) * .2, p.mid)).join('') +
+        path('M112 290 126 158l40-12 14 26 12-22 46 8 20 132z', p.near) + path('M166 146l26 4 8 140h-44z', p.line, p.lit === 'none' ? .95 : .4) + path('M172 160l4 128h-5zM186 170l5 118h-4z', p.far, .7) + rect(0, 282, 640, 118, p.ground) +
+        path('M262 288v-70l78-44 78 44v70z', p.lit === 'none' ? '#b5432f' : '#5c2a33') + path('M250 222 340 170l90 52v-13L340 157l-90 52zM274 288v-52l12-12h108l12 12v52h-10v-46l-7-7h-98l-7 7v46z', p.line) + path('M284 288v-46l7-7h98l7 7v46z', p.near) + path('M322 288v-28h36v28z', p.lit === 'none' ? p.glow : p.near) +
+        (p.lit === 'none' ? '' : rect(258, 244, 9, 12, p.lit) + rect(413, 244, 9, 12, p.lit) + rect(330, 240, 20, 5, p.lit)) + road(p, 340, 286, 150, 590) +
+        pine(66, 372, 3.400, p.near) + pine(156, 330, 1.900, p.nearLit) + pine(20, 392, 2.600, p.nearLit) + pine(520, 338, 2.200, p.nearLit) + pine(596, 380, 3.800, p.near),
+    'island-bridge': p => {
+        const day = p.lit === 'none', r3 = (n: number) => n.toFixed(1)
+        // left half, mirrored: cable from the near pylon down to the driver, and away to the far one
+        const near = (t: number) => [214 - 224 * t, 26 + 250 * t ** 1.500 + 60 * t], far = (t: number) => [214 + 84 * t, 26 + 780 * t * (1 - t) * .82 + 84 * t]
+        const cable = (f: (t: number) => number[], w: number) => { const q = Array.from({ length: 15 }, (_, i) => f(i / 14)); return path('M' + q.map(c => c.map(r3).join(' ')).join('L') + 'L' + q.reverse().map(c => `${r3(c[0])} ${r3(c[1] + w)}`).join('L') + 'z', p.near) }
+        const half = [.12, .24, .36, .5, .66, .84].map(t => { const [x, y] = near(t); return rect(x, y, 3, 292 + t * 90 - y, p.near) }).join('') + [.1, .2, .3, .4, .5, .6, .7, .8, .9].map(t => { const [x, y] = far(t); return y < 262 - t * 14 ? rect(x, y, 1.500, 268 - t * 16 - y, p.near) : '' }).join('') + cable(near, 8) + cable(far, 4) +
+            path('M186 330 204 22h22l-6 308z', p.near) + path('M212 330 215 22h11l-6 308z', p.nearLit) + rect(200, 12, 30, 12, p.near) + path('M291 262 297 108h7l-2 154z', p.near) +
+            (day ? '' : [0, .1, .2, .3, .42, .56, .7, .86].map(t => { const [x, y] = near(t); return `<circle cx="${r3(x)}" cy="${r3(y)}" r="3.200" fill="${p.lit}"/>` }).join('') + [.12, .25, .38, .62, .75, .88].map(t => { const [x, y] = far(t); return `<circle cx="${r3(x)}" cy="${r3(y)}" r="1.800" fill="${p.lit}"/>` }).join('') + rect(209, 40, 3, 240, p.lit))
+        return rect(0, 238, 640, 162, p.water) + [252, 268, 290, 318].map((y, i) => rect(430 + i * 16 - 40, y, 90 + i * 10, 3, p.glow) + rect(470 - i * 22, y + 7, 60, 3, p.glow)).join('') +
+            path('M0 240c40-30 90-34 130-12 40-6 60 4 90 12zM210 240c30-34 60-52 92-40 26-30 70-26 96 8 26-2 46 14 60 32z', p.mid) + path('M352 198l10-14v-26h-3v-5h14v5h-3v26l12 18z', day ? p.line : p.far) + (day ? '' : `<circle cx="366" cy="156" r="5" fill="${p.lit}"/>`) + rect(520, 236, 120, 3, p.far) +
+            path('M306 246h28L640 366v34H0v-34z', p.ground) + road(p, 320, 246, 40, 600) + path('M306 246 0 352v14l306-114zM334 246 640 352v14L334 252z', p.nearLit) + half + `<g transform="matrix(-1 0 0 1 640 0)">${half}</g>` +
+            [[62, 24], [132, 20]].map(([y, h]) => path(`M218 ${y + h}q102-${h * 1.500} 204 0v-${h}q-102-${h} -204 0z`, p.near)).join('') + `<circle cx="320" cy="66" r="15" fill="${day ? p.sun : p.lit}"/><circle cx="320" cy="66" r="11" fill="${p.near}"/>` + path('M320 56l3 7 7 3-7 3-3 7-3-7-7-3 7-3z', p.line) + rect(300, 128, 40, 7, p.near) + rect(301, 168, 38, 7, p.near)
+    },
     'container-docks': p => Array.from({ length: 26 }, (_, i) => rect((i % 8) * 84 - 20 + Math.floor(i / 8) * 20, 270 - Math.floor(i / 8) * 42, 80, 40, [p.mid, p.near, p.nearLit, p.far][i * 7 % 4])).join('') + rect(0, 308, 640, 92, p.ground) + road(p, 320, 300, 80, 560),
     'observatory-climb': p => path('M0 320c120-20 180-140 330-160s200 110 310 150v90H0z', p.mid) + path('M280 164v-26h110v26zM290 138a45 45 0 0 1 90 0z', p.near) + path('M330 96l14-6 14 44h-18z', p.line) + rect(0, 330, 640, 70, p.ground) + road(p, 340, 320, 160, 560),
 }

@@ -13,7 +13,7 @@ class Van(Faces, Car):
     REAR = 'tower'
     SPLIT = 0.42
     BUMPER_CLS = 'trim'
-    BOOT = False
+    BOOT = None
     MIRROR = dict(z=-1.28, y=1.30, size=(0.17, 0.24, 0.10), out=0.08, cls='trim')
     EXH = []
     PLATE_AT = dict(y=0.62, panel='bumperR')
@@ -97,8 +97,6 @@ class Taxi(SEDAN):
     REAR = 'blocks'
     TARGET = dict(L=4.75, W=1.82, H=1.46, WB=2.78, R=0.33)
     LOW = False
-    make_surfaces = Car.make_surfaces
-    def top_cuts(self): return []
     def details(self):
         super().details()
         y = self.roof_y(0.0, 0.35)
@@ -111,8 +109,6 @@ class Saloon(SEDAN):
     FRONT = ('slim', 'slats', 'slot')
     REAR = 'slim'
     TARGET = dict(L=4.60, W=1.80, H=1.44, WB=2.70, R=0.325)
-    make_surfaces = Car.make_surfaces
-    def top_cuts(self): return []
 
 
 class City(ModernCabin, HATCH):
@@ -134,8 +130,6 @@ class Wagon(Estate):
     name = 'car'
     FRONT = ('square', 'slats', 'slot')
     TARGET = dict(L=4.65, W=1.80, H=1.48, WB=2.70, R=0.325)
-    make_surfaces = Car.make_surfaces
-    def top_cuts(self): return []
 
 
 class Work(Pickup):

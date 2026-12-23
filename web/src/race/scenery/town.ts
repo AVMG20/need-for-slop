@@ -243,7 +243,16 @@ export function flag(p: Placer, s: number, side: Side, off: number, color: strin
     const q = p.spot(s, side, off + 0.3)
     // not in the mouth of a shortcut
     for (const t of p.ctx.index.tracks) { const m = t.project(q.x, q.z, -1); if (m.beyond === 0 && Math.abs(m.lat) < (m.lat < 0 ? t.wallL[m.idx] : t.wallR[m.idx]) && Math.hypot(t.px[m.idx] - q.x, t.pz[m.idx] - q.z) < 20) return }
-    p.beside('flag_feather', s, side, off, { accent: color, foot: [0.7, 0.5], margin: 0.4, turn: Math.PI / 2 * -side })
+    p.beside('flag_feather', s, side, off, { accent: color, tint: new THREE.Color(color).getHSL({ h: 0, s: 0, l: 0 }).l > 0.55 ? '#23262d' : '#f8f5ee', foot: [0.7, 0.5], margin: 0.4, turn: Math.PI / 2 * -side })
+}
+
+/** Lamps on alternating sides of the shortcuts, behind their barriers. */
+export function shortcutLamps(p: Placer, name: string, step: number, radius: number, color: string, off = 1.7) {
+    for (const br of p.t.branches) for (let k = 0, d = br.bFrom + 20; d < br.bTo - 14; d += step, k++) {
+        const t = br.track, f = t.frameAt(d), i = t.idxAt(d), e = k % 2 ? 1 : -1, w = (e < 0 ? t.wallL[i] : t.wallR[i]) + off, x = f.pos.x + f.right.x * e * w, z = f.pos.z + f.right.z * e * w, ry = Math.atan2(-e * f.right.x, -e * f.right.z)
+        if (!p.ctx.index.clear(x, z, 0.3, 0.5) || !p.free(x, z, ry, 1, 1)) continue
+        p.pool.put(name, x, p.ground(x, z), z, { ry }); p.reserve(x, z, ry, 1, 1); p.glow(x + Math.sin(ry) * (w - 1), f.pos.y, z + Math.cos(ry) * (w - 1), radius, color, 0.9)
+    }
 }
 
 /** Cable between two points; sag in metres. */

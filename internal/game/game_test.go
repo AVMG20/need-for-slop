@@ -27,7 +27,7 @@ func TestCatalogShape(t *testing.T) {
 			t.Errorf("%s: max stats are not better than stock", car.ID)
 		}
 	}
-	if available != 6 || soon < 20 {
+	if available != 14 || soon < 15 {
 		t.Errorf("got %d available and %d coming-soon cars", available, soon)
 	}
 	starter, _ := Car(StarterCarID)
@@ -158,7 +158,7 @@ func TestNightAndStylePay(t *testing.T) {
 
 func TestGenerateAINearPower(t *testing.T) {
 	rng := NewRand()
-	for _, power := range []int{100, 150, 250, 380, 500, 530} {
+	for _, power := range []int{80, 100, 150, 250, 380, 500, 530, 600} {
 		ai := GenerateAI(rng, Level{Power: power, Skill: 0.7}, 7)
 		if len(ai) != 7 {
 			t.Fatalf("got %d AI", len(ai))
@@ -169,7 +169,7 @@ func TestGenerateAINearPower(t *testing.T) {
 				t.Errorf("duplicate AI name %s", a.Name)
 			}
 			names[a.Name] = true
-			if d := a.Car.PR - power; d < -10 || d > 20 {
+			if d := a.Car.PR - power; d < -20 || d > 20 {
 				t.Errorf("power %d: AI %s in %s has PR %d", power, a.Name, a.Car.CarID, a.Car.PR)
 			}
 			if *a.Skill < 0.67 || *a.Skill > 0.73 {

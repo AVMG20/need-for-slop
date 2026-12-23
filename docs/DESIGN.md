@@ -106,7 +106,8 @@ track, but from the same height, blocks and roads.
 // shared/world.ts (pure data and functions, no three.js; deterministic)
 WORLD_HALF = 3000                       // x east, z south, meters; three.js y up, north = -z
 LAND: Vec2[]                            // closed coastline polygon; outside it is sea at y = 0
-DISTRICTS: { id, name, kind: 'city'|'port'|'industrial'|'suburb'|'hills'|'canyon'|'mountain'|'coast'|'desert'|'forest'|'airport', label: Vec2, poly: Vec2[] }[]
+ISLANDS: Vec2[][]                       // the same for the islands; COASTS = [LAND, ...ISLANDS]
+DISTRICTS: { id, name, kind: 'city'|'port'|'industrial'|'suburb'|'hills'|'canyon'|'mountain'|'coast'|'desert'|'forest'|'airport'|'island', label: Vec2, poly: Vec2[] }[]
 ROADS: { id, kind: 'highway'|'avenue'|'street'|'rural'|'mountain'|'dirt', width, points: TrackPoint[] }[]   // smooth, dense, incl. the race roads
 TRACKS: TrackGeo[]                      // points run on the roads; `day: 'morning'|'noon'|'golden'|'sunset'|'overcast'`, `color`, `wetNight`
 heightAt(x, z): number                  // ground height, roads carved in; negative = sea floor
@@ -114,6 +115,11 @@ getLots(): Lot[]                        // building plots of the whole map: { x,
 lotsNear(x, z, r): Lot[]
 districtAt(x, z): District | null
 ```
+
+Stretches of a track, and shortcuts, can be a `bridge` (`road/bridge.ts`; a shortcut becomes a timber jetty). `STREAMS` carve
+a creek with water. `gentle` on a shortcut that leaves at a small angle makes rivals aim at it in time. Track settings
+(`road/settings.ts`) include `damp` for a wet road by day, `paint` for runway markings and `nightWater`. Models that only one
+track uses go in their own GLB, loaded for that track only (`OWN` in `scenery/index.ts`).
 
 ## Racing
 
@@ -127,8 +133,9 @@ districtAt(x, z): District | null
   events, Easy to Brutal (`Rounds` in `internal/game/tracks.go`): faster cars and better drivers. In a car just as good a
   strong player wins about 90, 50, 20 and 10% of them; 25 PR more turns most of those around. You outgrow a map.
 - **Rounds and prestige**: round 1 runs from PR 100 to about 300. With every map won on Medium or harder and a car of PR 300
-  you can prestige: all maps lock again and come back for PR 300 to 500, with bigger prizes. Everything you own stays. More
-  rounds can follow when there are faster cars.
+  you can prestige: all maps lock again and come back for PR 300 to 500, with bigger prizes. Everything you own stays. The
+  third round, PR 480 to 600, is for the cars above the Phantom. Tracks where the field stays together have better drivers
+  on Hard and Brutal (`sharp`).
 - **Chase camera** follows the direction of travel, never the nose or the steering: in a slide the car turns in the
   picture, the picture stays calm.
 - **Nitro** fills from drifting, slipstream, near misses, air and takedowns, slowly by itself.
@@ -159,18 +166,19 @@ districtAt(x, z): District | null
 - **PR (power rating)** of a car = `basePR + (maxPR - basePR) × weighted grades`. Stats per slot: top speed and acceleration
   from engine/turbo/gearbox; grip and handling from tires/suspension; braking from brakes/tires; nitro from nitro.
   Saves from before there were parts had levels 0–5; `fromLevels` turns them into the nearest better part.
-- **Cars available now (6)**, fictional names only (no real brands):
-  starter hatch (free, PR ~100→190), 3 low-tier cars (~$8k–20k, PR ~115→255), 1 mid car (~$60k, ~230→380),
-  1 high-end hypercar (~$150k, ~340→500). Plus ~24 **COMING SOON** cars across all tiers (shown as silhouettes in the
-  dealership with name/tier, not buyable).
-- **Tracks available now (7)** in `world.ts` + catalog (`minPR` gates: 100, 100, 140, 190, 250, 320, 400).
-  Six more **COMING SOON** pins at the map edges.
+- **Cars available now (14)**, fictional names only (no real brands): a free starter hatch (PR 100→190), 5 low-tier cars
+  ($8k–20k, up to PR 255), 4 mid cars ($42k–60k, up to 380), the Phantom ($150k, 340→500) and, for those who want to go on,
+  the Scythe ($220k, 530), Kami ($320k, 580) and Wraith ($450k, 600). A car worth its money costs about as much per PR as its
+  neighbours, or the balance test shows everybody buying the same one. Plus 18 **COMING SOON** cars, which rivals already drive.
+- **Tracks available now (10)** in `world.ts` + catalog, gates from PR 100 to 280 in the first round. Three more
+  **COMING SOON** pins at the map edges.
 - **Power level of an event**: the player picks the AI power (`catalog.power`): from the track's `minPR` up to the
   active car's PR + `aboveOwn` (≈30), in steps of 10. Rewards scale with the chosen power, so every track stays
   replayable at every stage. Payout per place: `catalog.rewards.places` × base(power). Losing still pays a little:
   the game is always playable and never stuck. Multiplayer pays `mpBonus` extra.
 - **Balance target**: a player who races at their own PR and wins ~60% of races completes the game (Phantom-class
-  car fully upgraded) in **30–60 wins**; the Go balance test simulates this and asserts the range.
+  car fully upgraded) in **30–60 wins**; the Go balance test simulates this and asserts the range. The Phantom is enough for
+  all five stars; a fully upgraded Wraith takes about 100 wins.
 - Damage is per race only (no repair costs).
 - **Stars (5)**, from server state, never drop: 1 first win · 2 any car PR ≥ 200 · 3 any car PR ≥ 300 ·
   4 own the high-end car · 5 a fully upgraded high-end car (PR 500) and a win at power ≥ 480. Reported with

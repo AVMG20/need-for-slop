@@ -9,38 +9,6 @@ kit = Kit(os.path.join(OUT, 'nature.glb'))
 V3 = Vector
 
 
-def leafm(c, sway=0): return Mat(c, LEAF, 0, sway, 1)
-
-
-def two(b, pts, m, n):
-    b.poly(pts, m, None, n); b.poly(pts[::-1], m, None, n[::-1])
-
-
-def clump(b, c, r, tree, cols, leaves=34, sub=1, ls=.34, squash=.86, sway=90, seed=0):
-    """Foliage cloud: a displaced ball covered with leaf tufts that break up the outline. Normals follow the whole crown."""
-    rng = b.rng
-    c = V3(c); tree = V3(tree)
-    lo, hi = tree.y - r * 1.6, tree.y + r * 1.9
-    def col(p, k=0):
-        t = max(0, min(1, (p.y - lo) / (hi - lo) + rng.uniform(-.02, .02) + k))
-        return mix(cols[0], cols[1], min(1, t * 2)) if t < .5 else mix(cols[1], cols[2], t * 2 - 1)
-    def nor(p): return ((p - c).normalized() * .55 + (p - tree).normalized() * .6 + V3((0, .12, 0))).normalized()
-    Vs, F = ico(sub)
-    off = V3((seed * 3.1 + c.x, c.y, c.z + seed))
-    P = [c + V3((v.x, v.y * squash, v.z)) * r * (.90 + .26 * noise.noise(v * 1.7 + off) + (.20 * abs(noise.noise(v * 4.2 + off)) if sub > 1 else 0)) for v in Vs]
-    for f in F:
-        pts = [P[i] for i in f]
-        b.poly(pts, leafm(col(sum(pts, V3()) / 3), sway), None, [nor(p) for p in pts])
-    for i in range(leaves):
-        y = 1 - 2 * (i + .5) / leaves; a = i * 2.39996 + seed; q = math.sqrt(1 - y * y)
-        d = V3((math.cos(a) * q, y * squash, math.sin(a) * q)); p = c + d * r * (.93 + .26 * noise.noise(d.normalized() * 1.7 + off) + rng.uniform(-.03, .03))
-        t = d.cross(V3((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-1, 1)))).normalized(); w = d.cross(t).normalized()
-        s = r * ls * rng.uniform(.75, 1.25)
-        lift = d.normalized() * s * rng.uniform(0, .28)
-        A, Bp, C, D = p - t * s * .55, p - w * s * .52, p + t * s * 1.05 + lift, p + w * s * .52
-        two(b, [A, Bp, C, D], leafm(col(C, .06), sway), [nor(p)] * 4)
-
-
 def broadleaf(name, h, crown, clumps, cols, trunk, seed, leaves=52, far=True):
     """clumps: [(angle, out, y, r)]"""
     for lod in ((0, 1) if far else (0,)):
@@ -261,37 +229,7 @@ for p in ([(0, 1.6, 0), (.9, 2.5, .3), (1.3, 3.4, .2)], [(-.05, 2.2, 0), (-.8, 2
 b.meta = {'view': 400}; kit.add(b, dist=1)
 
 
-# ---- rocks: real chiselled blocks, clipped by planes, bevelled, painted in strata ----------------------------------------------
-def chisel(b, size, seed, bands, planes=13, bevel=.07, sink=.12, m=TINT, y0=0, flat_top=False, x=0, z=0):
-    rng = random.Random(seed)
-    bm = bmesh.new(); bmesh.ops.create_cube(bm, size=2)
-    for i in range(planes):
-        n = V3((rng.gauss(0, 1), rng.gauss(0, .75) + .2, rng.gauss(0, 1))).normalized()
-        if flat_top and n.y > .5: n.y *= .2; n.normalize()
-        d = rng.uniform(.68, .95)
-        g = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=n * d, plane_no=n, clear_outer=True)
-        ed = [e for e in g['geom_cut'] if isinstance(e, bmesh.types.BMEdge)]
-        if len(ed) > 2: bmesh.ops.contextual_create(bm, geom=ed)
-    if bevel: bmesh.ops.bevel(bm, geom=bm.edges[:], offset=bevel, segments=1, affect='EDGES', clamp_overlap=True)
-    if len(bands) > 1:
-        for k in range(1, len(bands) * 2):
-            y = -1 + 2 * k / (len(bands) * 2) + rng.uniform(-.05, .05)
-            bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, y, 0), plane_no=V3((rng.uniform(-.06, .06), 1, rng.uniform(-.06, .06))))
-    bm.normal_update()
-    sx, sy, sz = size
-    for f in bm.faces:
-        c = f.calc_center_median()
-        k = int((c.y + 1) / 2 * len(bands) * 1.999) % len(bands)
-        col = mix(bands[k], '#ffffff', .22 if f.normal.y > .75 else 0)
-        pts = [V3((x + v.co.x * sx, y0 + (v.co.y + 1 - sink * 2) * sy, z + v.co.z * sz)) for v in f.verts]
-        n = V3()
-        for i in range(len(pts)): n += (pts[i] - pts[0]).cross(pts[(i + 1) % len(pts)] - pts[0])
-        fn = V3((f.normal.x / sx, f.normal.y / sy, f.normal.z / sz))
-        if n.dot(fn) < 0: pts.reverse()
-        if max(p.y for p in pts) < -.05: continue
-        b.poly(pts, Mat(col, m))
-    bm.free()
-
+# ---- rocks ----------------------------------------------------------------------------------------------------------------------
 
 GREY = ['#a9a49c', '#b8b2a8', '#9c978f']
 for i, (nm, s) in enumerate((('rock_a', (1.5, 1.0, 1.2)), ('rock_b', (2.4, 1.5, 1.8)), ('rock_c', (.8, .5, .65)), ('rock_d', (3.6, 3.2, 2.8)))):

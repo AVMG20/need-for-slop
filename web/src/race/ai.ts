@@ -146,6 +146,9 @@ export class AIDriver {
     private think = 0
     private cap = Infinity
     private stuck = 0
+    /** where it last got any further, and how long ago */
+    private reached = -Infinity
+    private idle = 0
     private reverse = 0
     private backedOut = -99
     private mistake: 'late' | 'wide' | 'lift' | null = null
@@ -206,7 +209,7 @@ export class AIDriver {
         if (this.plan >= 0) {
             const b = t.branches[this.plan]
             const to = t.deltaS(car.mainS, b.mainFrom)
-            if (to >= 0 && d > to && b.bFrom + d - to < b.bTo) return this.bProfiles[this.plan][b.track.idxAt(b.bFrom + d - to)]
+            if (to >= (b.geo.gentle ? -60 : 0) && d > to && b.bFrom + d - to < b.bTo) return this.bProfiles[this.plan][b.track.idxAt(b.bFrom + d - to)]
         }
         return this.profileAt(car.mainS + d)
     }
@@ -222,7 +225,7 @@ export class AIDriver {
         } else if (this.plan >= 0) {
             const b = t.branches[this.plan]
             const to = t.deltaS(car.mainS, b.mainFrom)
-            if (to >= -2 && look > to) { tr = b.track; line = this.bLines[this.plan]; s = Math.min(b.bTo, b.bFrom + look - Math.max(0, to)) }
+            if (to >= (b.geo.gentle ? -60 : -2) && look > to) { tr = b.track; line = this.bLines[this.plan]; s = Math.min(b.bTo, b.bFrom + look - (b.geo.gentle ? to : Math.max(0, to))) }
         }
         const room = tr.hw[tr.idxAt(s)] - 1.2
         const lat = clamp(line.latAt(s) + (tr === t ? this.laneNow : 0), -room, room)
@@ -330,7 +333,7 @@ export class AIDriver {
                 this.planned.add(b.index)
                 this.plan = this.rand() < 0.2 + 0.5 * s ? b.index : -1
             }
-            if (to < -40 && to > -200 && this.plan === b.index && car.path !== b.index) this.plan = -1
+            if (to < (b.geo.gentle ? -75 : -40) && to > -200 && this.plan === b.index && car.path !== b.index) this.plan = -1
             if (to > 300 || to < -300) this.planned.delete(b.index)
         }
         if (car.path >= 0) this.plan = car.path
@@ -361,7 +364,10 @@ export class AIDriver {
                 return input
             }
         }
-        if (this.stuck > 4.5 || car.wrongWayTime > 2.5) { this.resetRequested = true; this.stuck = 0 }
+        // wheels turning but wedged, on the nose of a shortcut for instance
+        this.idle += dt
+        if (car.raceDist > this.reached + 4) { this.reached = car.raceDist; this.idle = 0 }
+        if (this.stuck > 4.5 || this.idle > 5 || car.wrongWayTime > 2.5) { this.resetRequested = true; this.stuck = this.idle = 0; this.reached = -Infinity }
 
         // ---- moods
         this.shaken = Math.max(0, this.shaken - dt)

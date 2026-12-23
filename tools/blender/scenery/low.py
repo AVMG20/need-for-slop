@@ -78,11 +78,22 @@ def chimney(b, x, z, y0, y1, m='#a85a42'): b.box(x - .4, y0, z - .35, x + .4, y1
 
 
 # ---- townhouses (rows): 7 x 12, three storeys ---------------------------------------------------------------------------------
+def sides(R, L, tag):
+    """End walls show where the row stops: a few small windows, an old painted advert high up, a pipe."""
+    for W in (R, L):
+        ad = (W is R) == (tag in 'ac')
+        if ad: W.quad(1.6, 4.4, 10.4, 8.8, Mat('#c9bfae', PAINT, 0), .012); W.quad(1.75, 4.55, 10.25, 8.65, Mat('#ffffff', SIGN, .5, 1), .024)
+        for f in range(3):
+            for u in ((2.2, 9.6) if ad and f == 0 else () if ad else (2.6, 6, 9.4) if f else (3.4, 8.4)): W.box(u - .5, 1.5 + f * 2.95, u + .5, 3.05 + f * 2.95, 0, .05, STONE); W.quad(u - .4, 1.6 + f * 2.95, u + .4, 2.95 + f * 2.95, Mat(WHITE, WINDOW, W.rnd(u, f), 1, 1), .06)
+        W.box(11.3, 0, 11.45, 9.6, 0, .12, IRON); W.box(0, 0, W.w, .7, 0, .04, STONE)
+
+
 def townhouse(tag, seed, bay, roofkind):
     b = B(f'town_{tag}', seed); w, d, h = 7.0, 12.0, 9.8
     F, R, K, L = walls(b, w, d)
     for i, W in ((1, R), (2, K), (3, L)): W.quad(0, 0, W.w, h, WBR)
     for f in range(3): win(K, 2, 1.4 + f * 3.1); win(K, 5, 1.4 + f * 3.1)
+    sides(R, L, tag)
     F.quad(0, 0, w, 1.2, W2); F.quad(0, 1.2, w, h, WBR)
     # stoop
     for i in range(6): F.box(.7, 0, 2.5, 1.2 - i * .2, i * .3, (i + 1) * .3, CONC, skip='kb')

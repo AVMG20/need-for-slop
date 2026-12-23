@@ -77,8 +77,8 @@ rollup(F, 5, 4.4, 5.4, ACC); F.box(13, 0, 14.2, 2.3, 0, .12, IRON)
 for i in range(4):   # ducts
     x = 1.5 + i * 2.4; b.tube([(x, 14.8, 9.5), (x, 7, 9.5), (x, 6, 10.2), (x, 2, 10.2)], .42, STEEL, 9); 
 b.box(.6, .3, 9.4, 10, 2.2, 11.4, CONC)
-b.beam((11, 15, 3), (27, 3, 3), 2.2, 2.2, WCO); b.box(26, 0, 1, 29, 4.4, 5, W2)
-for t in (.35, .7): x, y = 11 + 16 * t, 15 - 12 * t; [b.beam((x, y - 1, 3 + s), (x, 0, 3 + s * 1.7), .3, .3, IRON) for s in (-1, 1)]; b.beam((x, y * .4, 1.6), (x, y * .4, 4.4), .2, .2, IRON)
+b.beam((13, 14.6, -7), (13, 4, 8.4), 2.2, 2.2, WCO); b.box(11, 13.2, -10.4, 14.6, 16.4, -6, W2); b.box(11.4, 0, 7.4, 14.7, 5, 10.8, W2)   # conveyor along the side wall, inside the footprint
+for t in (.3, .65): z, y = -7 + 15.4 * t, 14.6 - 10.6 * t; [b.beam((13 + q, y - 1, z), (13 + q * 1.4, 0, z), .3, .3, IRON) for q in (-1, 1)]; b.beam((11.7, y * .4, z), (14.3, y * .4, z), .2, .2, IRON)
 for i, x in enumerate((-8.5, -5.6, -2.7)): b.cyl(x, -11.4, 0, 14, 1.35, 1.35, 14, W2, top=False); b.cyl(x, -11.4, 14, 15.2, 1.35, .3, 14, STEEL)
 done(b, 1500, 4, w=30, d=22, h=21.4)
 

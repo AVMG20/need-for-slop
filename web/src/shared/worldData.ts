@@ -25,6 +25,8 @@ export interface TrackSection {
     surface?: Surface
     left?: EdgeType
     right?: EdgeType
+    /** The road stands on a bridge here: the ground below is left as it is. */
+    bridge?: boolean
 }
 
 /** Ramp: the road rises `height` m over `length` m (default 16) up to the lip at point index `at` (fractional ok).
@@ -39,6 +41,10 @@ export interface TrackBranch {
     width?: number
     surface?: Surface
     edge?: EdgeType
+    /** Stands on a jetty between these two (fractional) positions in `points`. */
+    bridge?: [number, number]
+    /** Leaves at a small angle: drivers need a while longer to be off the main road. */
+    gentle?: boolean
 }
 
 export interface TrackGeo {
@@ -59,12 +65,16 @@ export interface TrackGeo {
     branches?: TrackBranch[]
 }
 
-export type DistrictKind = 'city' | 'port' | 'industrial' | 'suburb' | 'hills' | 'canyon' | 'mountain' | 'coast' | 'desert' | 'forest' | 'airport'
+export type DistrictKind = 'city' | 'port' | 'industrial' | 'suburb' | 'hills' | 'canyon' | 'mountain' | 'coast' | 'desert' | 'forest' | 'airport' | 'island'
 export interface District { id: string, name: string, kind: DistrictKind, label: Vec2, poly: Vec2[] }
 
 export type RoadKind = 'highway' | 'avenue' | 'street' | 'rural' | 'mountain' | 'dirt'
 /** Points are x, z, y, width. */
-export interface Road { id: string, kind: RoadKind, width: number, points: [number, number, number, number][] }
+export interface Road {
+    id: string, kind: RoadKind, width: number, points: [number, number, number, number][]
+    /** stretches on a bridge, from and to point index */
+    bridges?: [number, number][]
+}
 
 const loop = (nodes: Vec2[]): Vec2[] => flowing(nodes, true).points.map(p => [p[0], p[1]])
 
@@ -77,6 +87,23 @@ export const LAND: Vec2[] = [
         [-2480, 2670], [-3100, 2590],
     ]).points.map(p => [p[0], p[1]] as Vec2),
     [-3100, -3100],
+]
+/** The bay islands: Gannet Isle with its village cove, and Old Battery. Each ends in half of the causeway, with the boat channel in between. */
+export const ISLANDS: Vec2[][] = [
+    [[2235, 2285], [2305, 2290], [2370, 2380], [2480, 2430], [2600, 2450], [2710, 2540], [2750, 2660], [2710, 2780], [2620, 2870], [2510, 2890], [2440, 2850], [2415, 2800], [2395, 2725], [2345, 2682], [2288, 2692],
+        [2252, 2748], [2235, 2840], [2150, 2825], [2040, 2768], [1985, 2745], [1995, 2697], [2050, 2712], [2130, 2722], [2162, 2690], [2170, 2600], [2160, 2500], [2180, 2400]],
+    [[1945, 2672], [1850, 2636], [1800, 2605], [1790, 2540], [1810, 2450], [1840, 2370], [1880, 2310], [1850, 2250], [1750, 2235], [1620, 2235], [1500, 2260], [1420, 2340], [1370, 2460], [1360, 2600], [1400, 2720],
+        [1500, 2770], [1620, 2750], [1720, 2712], [1830, 2706], [1945, 2722]],
+]
+export const COASTS: Vec2[][] = [LAND, ...ISLANDS]
+
+/** Water that runs through the land above sea level: x, z, water height, width. A wide stretch is a lake. */
+export interface Stream { id: string, points: [number, number, number, number][] }
+const stream = (id: string, nodes: [number, number, number, number][]): Stream => ({ id, points: flowing(nodes).points as Stream['points'] })
+export const STREAMS: Stream[] = [
+    // over the falls beside the covered bridge, down the valley and into the sawmill's log pond
+    stream('pine-creek', [[-1992, -2604, 89, 4], [-1992, -2624, 88, 5], [-1992, -2633, 86, 6], [-1992, -2640, 52, 13], [-1992, -2668, 49, 15], [-1985, -2730, 45, 13], [-1960, -2810, 39, 12], [-1985, -2910, 33, 13], [-2060, -2996, 29, 22], [-2150, -3046, 28, 70], [-2270, -3070, 28, 110], [-2400, -3074, 28, 110], [-2530, -3110, 27, 60], [-2620, -3290, 24, 14]]),
+    stream('north-brook', [[-1600, -2580, 84, 6], [-1580, -2680, 76, 6], [-1590, -2780, 66, 7], [-1574, -2880, 60, 8], [-1600, -2990, 44, 9], [-1650, -3290, 26, 9]]),
 ]
 
 // ---- ground ------------------------------------------------------------------------------------------------------
@@ -124,6 +151,12 @@ function race(geo: Omit<TrackGeo, 'points' | keyof Features>, path: Line, f: Fea
 const soon = (id: string, theme: Theme, color: string, pin: Vec2, day: DayLook, closed = false): TrackGeo =>
     ({ id, theme, color, pin, day, closed, wetNight: false, width: 16, points: [] })
 
+/** Concrete aprons and the runway in use on the airfield, as a0, a1, b0, b1 in its own axes. */
+export const APRONS: readonly (readonly [number, number, number, number])[] = [[-235, 330, 345, 452], [160, 345, 140, 345], [-100, 100, 236, 345], [-60, 230, 24, 62], [60, 405, -78, -27], [-430, -150, 128, 178], [-480, -424, 20, 260], [-430, -175, 246, 296]]
+export const RUNWAY = [-640, 640, -166, -118] as const
+/** The airfield's own axes: a along the runway to the east, b across it to the terminal. */
+export const onField = (a: number, b: number): Vec2 => [-2300 + a * 0.9836 - b * 0.1804, 2060 - a * 0.1804 - b * 0.9836]
+
 export const TRACKS: TrackGeo[] = [
     // The first race of every new player: small, wide and plain.
     race({ id: 'harbor-loop', theme: 'harbor', color: '#1f7fc4', closed: true, width: 18, day: 'morning', wetNight: true, pin: [1330, 1290] },
@@ -134,7 +167,7 @@ export const TRACKS: TrackGeo[] = [
         {
             sections: [{ from: 1.02, to: 1.3, left: 'open' }, { from: 3.9, to: 4.12, right: 'tyres' }, { from: 7.2, to: 8.2, left: 'fence' }],
             // through the park instead of around it
-            branches: [{ from: 1.42, to: 2.52, points: ([[-318, 262], [-262, 232], [-205, 226], [-150, 196]] as TrackPoint[]).map(dt), width: 9, surface: 'gravel', edge: 'fence' }],
+            branches: [{ from: 1.42, to: 2.52, points: ([[-318, 262], [-262, 232], [-205, 226], [-150, 196]] as TrackPoint[]).map(dt), width: 9, surface: 'gravel', edge: 'fence', gentle: true }],
         }),
 
     race({ id: 'foundry-circuit', theme: 'industrial', color: '#e39a1c', closed: true, width: 15.5, day: 'overcast', wetNight: false, pin: [-1560, 400], edge: 'fence' },
@@ -173,11 +206,48 @@ export const TRACKS: TrackGeo[] = [
             jumps: [{ at: 13, height: 1.0, length: 14 }],
         }),
 
+    // Down from the ridge, over the creek, through the sawmill and up to the edge of the canyon.
+    race({ id: 'pinewood-trail', theme: 'forest', color: '#4f8a3a', closed: false, width: 12.5, day: 'morning', wetNight: true, pin: [-2060, -2740], edge: 'rail' },
+        flowing([[-1200, -2520, 104], [-1340, -2560, 100], [-1440, -2650, 93], [-1430, -2780, 82], [-1520, -2880, 74], [-1630, -2870, 71], [-1700, -2780, 72], [-1790, -2700, 72], [-1920, -2665, 68], [-1955, -2662, 67, 9.5], [-2030, -2658, 67, 9.5], [-2070, -2658, 67], [-2200, -2650, 64], [-2310, -2690, 58], [-2310, -2780, 51], [-2210, -2825, 44], [-2125, -2885, 38], [-2155, -2960, 34], [-2250, -2978, 32], [-2340, -2968, 32], [-2425, -2920, 33], [-2450, -2862, 36], [-2520, -2808, 41], [-2622, -2790, 46], [-2740, -2764, 50], [-2890, -2702, 58], [-2972, -2585, 65], [-2950, -2430, 72], [-2850, -2300, 78], [-2730, -2230, 82], [-2600, -2130, 84]]),
+        {
+            sections: [
+                { from: 4.3, to: 4.75, bridge: true }, { from: 9, to: 10, bridge: true }, { from: 5.6, to: 8.7, surface: 'gravel' }, { from: 13.6, to: 25.1, surface: 'dirt' },
+                { from: 13.2, to: 15, left: 'open' }, { from: 16.1, to: 17.4, right: 'open' }, { from: 19.6, to: 22.2, left: 'fence', right: 'fence' }, { from: 26, to: 27, right: 'open' },
+            ],
+            jumps: [{ at: 24.72, height: 1.4, length: 18 }],
+            // straight through the sawmill instead of around its yard
+            branches: [{ from: 19.5, to: 24.3, points: [[-2435, -2931, 33], [-2490, -2907, 35], [-2590, -2859, 41], [-2690, -2801, 47]], width: 9.5, surface: 'dirt', edge: 'rail', gentle: true }],
+        }),
+
+    // Over the big bridge to Gannet Isle, round its cliffs and through the village, across the causeway and through the old battery.
+    race({ id: 'island-bridge', theme: 'bridge', color: '#d9577a', closed: false, width: 13, day: 'golden', wetNight: false, pin: [1780, 2430], edge: 'rail' },
+        flowing([[1829, 1018, 4, 18], [1868, 1102, 4, 18], [1948, 1184, 4, 17], [2030, 1268, 10, 17], [2061, 1375, 16.5, 17], [2080, 1470, 21, 17], [2118, 1656, 27, 17], [2168, 1901, 31, 17], [2218, 2146, 29, 17], [2256, 2332, 25, 16],
+            [2288, 2424, 27], [2370, 2500, 30], [2490, 2522, 29], [2600, 2570, 24], [2650, 2660, 18], [2600, 2760, 12], [2500, 2798, 7, 12], [2432, 2765, 4, 11.8], [2415, 2694, 3.2, 11.6], [2350, 2652, 3, 11.2], [2262, 2660, 3, 11.2], [2218, 2732, 3, 11.8],
+            [2130, 2770, 2.6, 12], [2040, 2738, 2.5, 12], [1920, 2694, 2.5, 12], [1830, 2662, 2.7, 12], [1750, 2648, 5], [1660, 2662, 10], [1570, 2692, 15], [1480, 2672, 20], [1440, 2600, 23], [1465, 2520, 26, 11.6], [1490, 2455, 27, 10.6],
+            [1515, 2390, 27, 10.6], [1552, 2328, 24], [1635, 2288, 19, 14], [1725, 2288, 14, 14], [1810, 2306, 10, 14]]),
+        {
+            sections: [
+                { from: 2.15, to: 9, bridge: true }, { from: 10.2, to: 11.7, right: 'open' }, { from: 13, to: 14.6, left: 'tyres' }, { from: 14.7, to: 15.4, left: 'open' }, { from: 16, to: 17.2, left: 'tyres' }, { from: 16.7, to: 21.6, right: 'wall' }, { from: 22.4, to: 25, left: 'wall' },
+                { from: 26, to: 28, right: 'open' }, { from: 28.3, to: 30, left: 'tyres' }, { from: 30.4, to: 33.3, left: 'wall', right: 'wall' }, { from: 33.8, to: 36, right: 'open' },
+            ],
+            jumps: [{ at: 23.55, height: 2.6, length: 22, gap: 16 }],
+            // straight over the jetty instead of round the harbour
+            branches: [{ from: 15.78, to: 22.1, points: [[2440, 2811, 4.4], [2405, 2823, 3.4], [2369, 2821, 3.2], [2338, 2799, 3.2], [2310, 2775, 3.2], [2274, 2768, 3.2], [2239, 2775, 3.2], [2203, 2781, 3]], width: 7, surface: 'dirt', edge: 'rail', bridge: [0.8, 6.2], gentle: true }],
+        }),
+
+    // Down the old runway, back over the taxiways, between the hangars and under the wing of a freighter.
+    race({ id: 'runway-rush', theme: 'airport', color: '#2f6fa0', closed: true, width: 14, day: 'overcast', wetNight: true, pin: onField(-60, 120), edge: 'wall' },
+        corners(([[0, 0, 0, 30], [395, 0, 80, 26], [395, 150, 48, 15], [265, 150, 38, 13], [265, 380, 30, 10], [-50, 380, 60, 16], [-160, 238, 60, 13], [-255, 190, 60, 13], [-310, 235, 70, 13], [-410, 235, 48, 14], [-410, 0, 90, 24], [-250, 0, 0, 30]] as [number, number, number, number][])
+            .map(([a, b, r, w]): CornerNode => [...onField(a, b), r, 5, w]), true),
+        {
+            sections: [{ from: 10.4, to: 1.4, left: 'tyres', right: 'tyres' }, { from: 3.2, to: 3.9, left: 'fence', right: 'fence' }, { from: 6.4, to: 9.6, right: 'tyres', left: 'tyres' }],
+            jumps: [{ at: 11.32, height: 1.1, length: 20 }],
+            // through the open maintenance hangar
+            branches: [{ from: 4.28, to: 6.2, points: ([[92, 352], [60, 334], [-60, 268], [-110, 241]] as const).map(([a, b]): TrackPoint => [...onField(a, b), 5]), width: 9.5, surface: 'asphalt', edge: 'wall', gentle: true }],
+        }),
+
     // Coming soon: at the edges of the map, room to grow.
-    soon('runway-rush', 'airport', '#7d8790', [-2230, 1880], 'overcast', true),
     soon('dust-devil', 'desert', '#7d8790', [-2700, -330], 'sunset'),
-    soon('pinewood-trail', 'forest', '#7d8790', [-1230, -2700], 'morning'),
-    soon('island-bridge', 'bridge', '#7d8790', [2560, 640], 'golden'),
     soon('container-docks', 'docks', '#7d8790', [1760, 1590], 'overcast', true),
     soon('observatory-climb', 'observatory', '#7d8790', [760, -2560], 'golden'),
 ]
@@ -199,6 +269,7 @@ export const DISTRICTS: District[] = [
     district('pinewood', 'Pinewood', 'forest', [-1500, -2700], [[-880, -2300], [-1500, -2380], [-2150, -2360], [-2600, -2000], [-3200, -1900], [-3200, -3200], [-1800, -3200], [-600, -3200]]),
     district('airfield', 'Solara Airfield', 'airport', [-2220, 1650], [[-2760, 1320], [-2200, 1240], [-1650, 1360], [-1460, 1900], [-1760, 2330], [-2450, 2420], [-2880, 2050]]),
     district('flats', 'Dust Flats', 'desert', [-2700, -120], [[-2150, 820], [-2150, 60], [-1900, -420], [-2300, -900], [-2500, -1700], [-3200, -1950], [-3200, 0], [-3200, 1100], [-2700, 1130]]),
+    district('islands', 'Bay Islands', 'island', [2560, 2960], [[1250, 2150], [2900, 2150], [2980, 2600], [2900, 3080], [1250, 3080], [1200, 2600]]),
     district('southshore', 'South Shore', 'coast', [-500, 2330], [[1000, 1880], [400, 2080], [-300, 2230], [-1100, 2150], [-1700, 2320], [-2500, 2420], [-3200, 2350], [-3200, 2800], [0, 2800], [1300, 2100]]),
 ]
 
@@ -224,7 +295,9 @@ const MAIN: Road[] = [
     road('west-road', 'rural', 13, flowing([[-1990, 420], [-2250, 390], [-2600, 460], [-3080, 380]])),
     road('mesa-road', 'rural', 12, flowing([[-2150, -2050, 110], [-2340, -1960, 100], [-2560, -1700, 70], [-2720, -1200, 44], [-2700, -600, 30], [-2560, 0, 28], [-2600, 460]])),
     road('summit-road', 'mountain', 11, flowing([dt([-180, -660]), [-330, -820], [-360, -1100], [-300, -1450, 40]])),
-    road('ridge-road', 'mountain', 11, flowing([[-500, -2760, 225], [-690, -2820, 214], [-820, -2660, 176], [-960, -2480, 130], [-1200, -2520, 104], [-1700, -2640, 88], [-2300, -2660, 60], [-3080, -2560, 40]])),
+    road('ridge-road', 'mountain', 11, flowing([[-500, -2760, 225], [-690, -2820, 214], [-820, -2660, 176], [-960, -2480, 130], [-1200, -2520, 104]])),
+    road('pine-road', 'rural', 11, flowing([[-2955, -2480, 70], [-3080, -2520, 66]])),
+    road('forest-road', 'rural', 12, flowing([[-2600, -2130, 84], [-2640, -1960, 82], [-2630, -1820, 77], [-2560, -1700, 70]])),
     road('shore-road', 'rural', 14, flowing([[2130, -1880, 12], [1950, -1990], [1700, -2160], [1500, -2420], [1560, -2760], [1480, -3080]])),
     road('stadium-road', 'avenue', 16, flowing([[1620, -1730], [1800, -1760], [1980, -1830], [2130, -1880, 12]])),
     road('observatory-road', 'mountain', 10, flowing([[1500, -2420], [1290, -2400], [1130, -2520], [960, -2440], [840, -2520]])),
@@ -232,14 +305,16 @@ const MAIN: Road[] = [
     road('coast-link', 'rural', 13, flowing([[1700, -60], [1890, -30], [2060, 20], [2200, 60], [2350, 130, 35]])),
     road('south-road', 'rural', 14, flowing([[1100, 1680], [900, 1760], [650, 1900], [330, 2090], [-150, 2230], [-650, 2200], [-1150, 2160], [-1500, 1960], [-1620, 1600], [-1580, 1250], [-1500, 1060]])),
     road('airfield-road', 'rural', 12, flowing([[-1620, 1600], [-1800, 1560], [-2000, 1600]])),
+    road('terminal-road', 'rural', 12, flowing([[-2000, 1600], [-2050, 1612], [-2106, 1640, 5]])),
 ]
 
 const wrapped = (t: TrackGeo): TrackPoint[] => t.closed ? [...t.points, t.points[0]] : t.points
-const RACE_KIND: Partial<Record<Theme, RoadKind>> = { downtown: 'avenue', harbor: 'street', industrial: 'street', ring: 'avenue', coast: 'highway', canyon: 'rural', summit: 'mountain' }
+const RACE_KIND: Partial<Record<Theme, RoadKind>> = { downtown: 'avenue', harbor: 'street', industrial: 'street', ring: 'avenue', coast: 'highway', canyon: 'rural', summit: 'mountain', forest: 'mountain', bridge: 'highway' }
 
 const RACES: Road[] = TRACKS.filter(t => t.points.length).flatMap(t => [
-    { id: t.id, kind: RACE_KIND[t.theme] ?? 'street', width: t.width, points: full(wrapped(t), t.width) },
+    { id: t.id, kind: RACE_KIND[t.theme] ?? 'street', width: t.width, points: full(wrapped(t), t.width), bridges: t.sections?.filter(s => s.bridge).map(s => [s.from, s.to] as [number, number]) },
     ...(t.branches ?? []).map((b, i): Road => ({
+        bridges: b.bridge && [b.bridge.map(k => 1 + flowing(b.points).at(k)) as [number, number]],
         id: `${t.id}-cut-${i}`, kind: b.surface === 'asphalt' ? 'street' : 'dirt', width: b.width ?? 10,
         points: full([t.points[Math.round(b.from) % t.points.length], ...flowing(b.points).points, t.points[Math.round(b.to) % t.points.length]].map(p => [p[0], p[1], p[2]]), b.width ?? 10),
     })),
@@ -276,7 +351,9 @@ export function detailHeight(x: number, z: number, kind: DistrictKind | undefine
         case 'hills': return n * 16 + m * 6
         case 'desert': return 4 + n * 7 + m * 2
         case 'forest': return 8 + n * 16 + m * 5
+        case 'island': return 3 + n * 7 + m * 3 + knoll(x, z, 2510, 2650, 62, 66) + knoll(x, z, 2440, 2600, 40, 26) + knoll(x, z, 2228, 2540, 40, 30) + knoll(x, z, 2660, 2540, 34, 16) + knoll(x, z, 1648, 2480, 50, 34)
         default: return 3 + n * 9 + m * 2.5
     }
 }
+const knoll = (x: number, z: number, cx: number, cz: number, r: number, h: number) => h * Math.exp(-(((x - cx) / r) ** 2) - ((z - cz) / r) ** 2)
 const plateau = (v: number) => ramp(-0.08, 0.1, v)

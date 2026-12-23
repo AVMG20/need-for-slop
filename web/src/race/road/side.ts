@@ -29,10 +29,10 @@ export function findSideRoads(track: Track, index: TrackIndex, roads: readonly R
     const b = track.bounds
     for (const r of roads) {
         // even 4 m steps
-        const px: number[] = [], pz: number[] = [], py: number[] = [], pw: number[] = []
+        const px: number[] = [], pz: number[] = [], py: number[] = [], pw: number[] = [], up: boolean[] = []
         for (let i = 0; i < r.points.length - 1; i++) {
             const a = r.points[i], c = r.points[i + 1], len = Math.hypot(c[0] - a[0], c[1] - a[1]), k = Math.max(1, Math.round(len / 4))
-            for (let j = 0; j < k; j++) { const u = j / k, m = (q: 0 | 1 | 2 | 3) => a[q] + (c[q] - a[q]) * u; px.push(m(0)); pz.push(m(1)); py.push(m(2)); pw.push(m(3)) }
+            for (let j = 0; j < k; j++) { const u = j / k, m = (q: 0 | 1 | 2 | 3) => a[q] + (c[q] - a[q]) * u; px.push(m(0)); pz.push(m(1)); py.push(m(2)); pw.push(m(3)); up.push(!!r.bridges?.some(([f, t]) => i + u >= f && i + u < t)) }
         }
         let cur: { i: number[], from: Junction | null } | null = null, lastIn: Junction | null = null
         const flush = (to: Junction | null) => {
@@ -48,7 +48,7 @@ export function findSideRoads(track: Track, index: TrackIndex, roads: readonly R
             cur = null
         }
         for (let i = 0; i < px.length; i++) {
-            if (px[i] < b.minX - REACH || px[i] > b.maxX + REACH || pz[i] < b.minZ - REACH || pz[i] > b.maxZ + REACH) { flush(null); lastIn = null; continue }
+            if (up[i] || px[i] < b.minX - REACH || px[i] > b.maxX + REACH || pz[i] < b.minZ - REACH || pz[i] > b.maxZ + REACH) { flush(null); lastIn = null; continue }
             index.nearest(px[i], pz[i], REACH, near)
             const inside = near.t !== null && near.dist < near.wall + 0.4
             if (!near.t) { flush(null); lastIn = null; continue }

@@ -15,8 +15,8 @@ type milestone struct {
 // simulate plays a sensible player: takes the hardest unbeaten event their best car is a match for, or else the best paying
 // one, goes on to the next round as soon as possible, wins 6 of
 // every 10 races and finishes 2nd or 3rd otherwise, and after each race spends greedily on the move with the
-// best PR per dollar. Buying a car counts as its whole path (price + all upgrades) towards its max PR.
-func simulate(at RaceTime, style, leap int) (milestones []milestone, p *Profile, maxStall int) {
+// best PR per dollar, until the goal is fully upgraded. Buying a car counts as its whole path (price + all upgrades) towards its max PR.
+func simulate(goal string, at RaceTime, style, leap int) (milestones []milestone, p *Profile, maxStall int) {
 	places := []int{1, 2, 1, 1, 3, 1, 2, 1, 3, 1}
 	p = NewProfile()
 	unlocked := map[string]bool{}
@@ -67,8 +67,8 @@ func simulate(at RaceTime, style, leap int) (milestones []milestone, p *Profile,
 			note(race, "prestige")
 		}
 		checkUnlocks(race)
-		if high := p.Car(HighEndCarID); high != nil && high.Fitted.Maxed() {
-			note(race, "complete: "+HighEndCarID+" fully upgraded")
+		if car := p.Car(goal); car != nil && car.Fitted.Maxed() {
+			note(race, "complete: "+goal+" fully upgraded")
 			return milestones, p, maxStall
 		}
 	}
@@ -128,7 +128,7 @@ func shop(p *Profile, leap int) (bought []string) {
 }
 
 func TestBalance(t *testing.T) {
-	ms, p, stall := simulate(Day, 2_000, 1)
+	ms, p, stall := simulate(HighEndCarID, Day, 2_000, 1)
 	last := ms[len(ms)-1]
 	for _, m := range ms {
 		t.Logf("race %3d  wins %3d  %s", m.race, m.wins, m.what)
@@ -141,12 +141,24 @@ func TestBalance(t *testing.T) {
 	if last.wins < 30 || last.wins > 60 {
 		t.Errorf("completion took %d wins, want 30..60", last.wins)
 	}
-	_, saver, _ := simulate(Day, 2_000, 4)
+	_, saver, _ := simulate(HighEndCarID, Day, 2_000, 4)
 	t.Logf("skipping grades: %d wins", saver.Wins)
-	_, fast, _ := simulate(Night, 6_000, 1)
+	_, fast, _ := simulate(HighEndCarID, Night, 6_000, 1)
 	t.Logf("only night races with a lot of style: %d wins", fast.Wins)
 	if fast.Wins < 30 {
 		t.Errorf("the fastest way takes %d wins, want at least 30", fast.Wins)
+	}
+	// the cars above the high-end one are for those who want more; that road ends as well, with every track open
+	far, top, farStall := simulate("aurion-wraith", Day, 2_000, 1)
+	end := far[len(far)-1]
+	for _, m := range far[len(ms):] {
+		t.Logf("after that: wins %3d  %s", m.wins, m.what)
+	}
+	if !strings.HasPrefix(end.what, "complete") || end.wins > 4*last.wins {
+		t.Errorf("the very best car: %q after %d wins, want within %d", end.what, end.wins, 4*last.wins)
+	}
+	if farStall > 25 {
+		t.Errorf("%d wins without any gain on the way to the very best car, want ≤ 25", farStall)
 	}
 	at := func(what string) int {
 		for _, m := range ms {
@@ -167,7 +179,13 @@ func TestBalance(t *testing.T) {
 	if firstCar < 2 || firstCar > 8 {
 		t.Errorf("first car bought after %d wins, want 2..8", firstCar)
 	}
-	if w := at("buy valkyr-stiletto"); w < last.wins/5 || w > last.wins/2 {
+	mid := slices.IndexFunc(Get().Cars, func(c *CarDef) bool {
+		return c.Tier == TierMid && slices.ContainsFunc(ms, func(m milestone) bool { return m.what == "buy "+c.ID })
+	})
+	if mid < 0 {
+		t.Fatal("went from the street cars straight to a hypercar")
+	}
+	if w := at("buy " + Get().Cars[mid].ID); w < last.wins/5 || w > last.wins/2 {
 		t.Errorf("mid car bought after %d wins, want within 20..50%% of %d", w, last.wins)
 	}
 	if w := at("buy " + HighEndCarID); w < last.wins*2/5 || w > last.wins*4/5 {
@@ -183,8 +201,11 @@ func TestBalance(t *testing.T) {
 		t.Errorf("grind wall: %d wins without any PR gain or car purchase, want ≤ 10", stall)
 	}
 	for _, tr := range Get().Tracks {
-		if !tr.ComingSoon && !p.TrackUnlocked(tr) {
-			t.Errorf("track %s still locked at completion", tr.ID)
+		if !tr.ComingSoon && p.BestPR() < tr.Round(1).MinPR {
+			t.Errorf("track %s, round 2, still locked at completion", tr.ID)
+		}
+		if !tr.ComingSoon && !top.TrackUnlocked(tr) {
+			t.Errorf("track %s still locked with the very best car", tr.ID)
 		}
 	}
 }

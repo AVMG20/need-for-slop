@@ -1,12 +1,12 @@
 // The painted ground of the map model: land, districts, beaches, roads, and the shallow water around the coast.
 import * as THREE from 'three'
-import { COUNTRY, countryAt, getLots, LAND, ROADS, urban, WORLD_HALF, type Country } from '../../shared/world'
+import { APRONS, COASTS, COUNTRY, countryAt, getLots, onField, ROADS, RUNWAY, STREAMS, urban, WORLD_HALF, type Country } from '../../shared/world'
 
 export const S = .1                       // map model units per meter
 export const EDGE = WORLD_HALF + 60       // the model ends a little outside the world
 
 /** Landscape colours; `countryAt` says how much of each is at a place. */
-const LANDSCAPE: Record<Country, string> = { canyon: '#d59a70', mountain: '#aab69a', desert: '#e0c998', forest: '#8fb27a', hills: '#a9c48c', coast: '#cdd3a0' }
+const LANDSCAPE: Record<Country, string> = { island: '#a9b588', canyon: '#d59a70', mountain: '#aab69a', desert: '#e0c998', forest: '#8fb27a', hills: '#a9c48c', coast: '#cdd3a0' }
 const GRASS = '#b0c792', GRASS_LIGHT = '#b7cc99', PAVED = '#d9d3c6', PAVED_GREEN = '#c6cfac'
 
 type Ctx = CanvasRenderingContext2D
@@ -22,6 +22,11 @@ function shape(g: Ctx, pts: readonly (readonly number[])[], close = true): void 
     g.beginPath()
     pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))
     if (close) g.closePath()
+}
+/** Mainland and islands as one path. */
+function coast(g: Ctx): void {
+    g.beginPath()
+    for (const c of COASTS) { c.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath() }
 }
 function texture(c: HTMLCanvasElement, color = true): THREE.CanvasTexture {
     const t = new THREE.CanvasTexture(c)
@@ -88,10 +93,14 @@ export function paintLand(size: number): { map: THREE.Texture, lights: THREE.Tex
     const [c, g] = canvas(size)
     g.fillStyle = '#e9d6a6'; g.fillRect(-EDGE, -EDGE, EDGE * 2, EDGE * 2)
     // land inside a beach rim
-    g.save(); shape(g, LAND); g.clip()
+    g.save(); coast(g); g.clip()
     g.drawImage(groundColour(1024), -EDGE, -EDGE, EDGE * 2, EDGE * 2)
-    shape(g, LAND); g.strokeStyle = '#eedcab'; g.lineWidth = 70; g.stroke()
+    coast(g); g.strokeStyle = '#eedcab'; g.lineWidth = 70; g.stroke()
     g.restore()
+    for (const [i, [a0, a1, b0, b1]] of [...APRONS, RUNWAY].entries()) { shape(g, [onField(a0, b0), onField(a1, b0), onField(a1, b1), onField(a0, b1)]); g.fillStyle = i < APRONS.length ? '#c9c7bf' : '#8b8f98'; g.fill() }
+    g.strokeStyle = '#f0efe8'; g.lineWidth = 4; g.setLineDash([34, 22]); shape(g, [onField(-600, -142), onField(600, -142)], false); g.stroke(); g.setLineDash([])
+    g.fillStyle = '#5dbdd0'
+    for (const s of STREAMS) for (let i = 0; i + 1 < s.points.length; i++) { const [x, z, , w] = s.points[i], b = s.points[i + 1]; for (let u = 0; u < 1; u += .25) { g.beginPath(); g.arc(x + (b[0] - x) * u, z + (b[1] - z) * u, w / 2 + 3, 0, 7); g.fill() } }
     for (const l of getLots()) if (l.kind === 'park') {
         g.save(); g.translate(l.x, l.z); g.rotate(-l.rot)
         g.fillStyle = '#8fbf6c'; g.fillRect(-l.w / 2, -l.d / 2, l.w, l.d)
@@ -114,7 +123,7 @@ export function paintLand(size: number): { map: THREE.Texture, lights: THREE.Tex
 export function paintSea(size: number): THREE.Texture {
     const [c, g] = canvas(size)
     g.fillStyle = '#2f8fb4'; g.fillRect(-EDGE, -EDGE, EDGE * 2, EDGE * 2)
-    for (const [w, col] of [[760, '#379cbd'], [430, '#45abc6'], [210, '#5dbdd0'], [84, '#8ad3d9'], [40, '#d8f0ea']] as [number, string][]) { shape(g, LAND); g.strokeStyle = col; g.lineWidth = w; g.stroke() }
+    for (const [w, col] of [[760, '#379cbd'], [430, '#45abc6'], [210, '#5dbdd0'], [84, '#8ad3d9'], [40, '#d8f0ea']] as [number, string][]) { coast(g); g.strokeStyle = col; g.lineWidth = w; g.stroke() }
     return texture(c)
 }
 

@@ -1,14 +1,14 @@
 // Height of the ground everywhere on the map: gentle shapes, district detail, coast, and roads cut into it.
 import { inside, noise, smoothstep } from './roads'
-import { detailHeight, DISTRICTS, gentleHeight, LAND, ROADS, WORLD_HALF, type District, type DistrictKind } from './worldData'
+import { COASTS, detailHeight, DISTRICTS, gentleHeight, ROADS, STREAMS, WORLD_HALF, type District, type DistrictKind } from './worldData'
 
 const CELL = 15, HALF = WORLD_HALF + 300, N = Math.round(HALF * 2 / CELL) + 1
 let grid: Float32Array | null = null
 
 /** Kinds of country, in cover order; each fades into the next over a few hundred meters instead of stopping at a border. */
-export const COUNTRY = ['canyon', 'mountain', 'desert', 'forest', 'hills', 'coast'] as const satisfies DistrictKind[]
+export const COUNTRY = ['island', 'canyon', 'mountain', 'desert', 'forest', 'hills', 'coast'] as const satisfies DistrictKind[]
 export type Country = typeof COUNTRY[number]
-const FADE: Record<Country, number> = { canyon: 260, mountain: 300, desert: 520, forest: 420, hills: 420, coast: 300 }
+const FADE: Record<Country, number> = { island: 60, canyon: 260, mountain: 300, desert: 520, forest: 420, hills: 420, coast: 300 }
 let cover: Record<Country, Float32Array> | null = null
 
 /** Signed distance to a polygon's edge for every cell, positive inside; exact enough for soft borders and beaches. */
@@ -89,15 +89,16 @@ export function districtAt(x: number, z: number): District | null {
 }
 
 /** Calls f for every grid cell within `r` of the segments of a line, with the distance to the nearest one. */
-function around(line: readonly (readonly number[])[], r: number, f: (cell: number, dist: number, y: number) => void) {
+function around(line: readonly (readonly number[])[], r: number, f: (cell: number, dist: number, y: number, i: number) => void, skip: (i: number) => boolean = () => false) {
     for (let i = 0; i < line.length - 1; i++) {
+        if (skip(i)) continue
         const a = line[i], b = line[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1
         const lo = (v: number) => Math.max(0, Math.ceil((v - r + HALF) / CELL)), hi = (v: number) => Math.min(N - 1, Math.floor((v + r + HALF) / CELL))
         for (let j = lo(Math.min(a[1], b[1])); j <= hi(Math.max(a[1], b[1])); j++) for (let k = lo(Math.min(a[0], b[0])); k <= hi(Math.max(a[0], b[0])); k++) {
             const x = k * CELL - HALF, z = j * CELL - HALF
             const u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2))
             const d = Math.hypot(a[0] + dx * u - x, a[1] + dz * u - z)
-            if (d < r) f(j * N + k, d, (a[2] ?? 0) + ((b[2] ?? 0) - (a[2] ?? 0)) * u)
+            if (d < r) f(j * N + k, d, (a[2] ?? 0) + ((b[2] ?? 0) - (a[2] ?? 0)) * u, i)
         }
     }
 }
@@ -106,14 +107,15 @@ const FLAT = new Set<DistrictKind>(['city', 'port', 'industrial', 'airport', 'su
 
 function build(): Float32Array {
     cover ??= buildCover()
-    const h = new Float32Array(N * N), coast = depthIn(LAND), near = new Float32Array(N * N).fill(1e9)
+    const h = new Float32Array(N * N), coast = depthIn(COASTS[0]), near = new Float32Array(N * N).fill(1e9)
     const sum = new Float32Array(N * N), weight = new Float32Array(N * N)
+    for (const poly of COASTS.slice(1)) depthIn(poly).forEach((d, c) => { if (d > coast[c]) coast[c] = d })
     const REACH = 170
     for (const r of ROADS) around(r.points, REACH, (c, d, y) => {
         const w = (1 - d / REACH) ** 2 / (d * d + 60)
         sum[c] += y * w; weight[c] += w
         near[c] = Math.min(near[c], Math.max(0, d - r.width / 2))
-    })
+    }, r.bridges && (i => r.bridges!.some(([a, b]) => i >= a && i < b)))
     for (let j = 0; j < N; j++) for (let k = 0; k < N; k++) {
         const c = j * N + k, x = k * CELL - HALF, z = j * CELL - HALF
         if (coast[c] < 0) { h[c] = -1.5 - Math.min(22, -coast[c] * 0.16); continue }
@@ -126,12 +128,17 @@ function build(): Float32Array {
         // countryside detail, faded between neighbours; built-up districts stay flat
         let detail = detailHeight(x, z, undefined)
         for (const q of COUNTRY) if (cover![q][c] > 0) detail += (detailHeight(x, z, q) - detail) * cover![q][c]
-        if (kind && FLAT.has(kind)) detail = detailHeight(x, z, kind)
+        if (kind && (FLAT.has(kind) || kind === 'island')) detail = detailHeight(x, z, kind)
         y += detail * cut
-        // down to the beach; harbour walls drop straight into the water
-        const beach = kind === 'port' ? 1 : smoothstep(0, 90, coast[c])
+        // down to the beach; harbour walls drop straight into the water, the islands end in cliffs
+        const beach = kind === 'port' ? 1 : smoothstep(0, kind === 'island' ? 30 : 90, coast[c])
         h[c] = Math.max(weight[c] > 0 && near[c] < 20 ? 1.5 : 0.6, 0.6 + (y - 0.6) * beach)
     }
+    // streams cut their own valley, except where a road crosses on a dam
+    for (const s of STREAMS) around(s.points, 130, (c, d, y, i) => {
+        const out = d - s.points[i][3] / 2, bank = out < 10 ? y - 2.6 : y - 2.6 + (out - 10) * 0.42 + ((out - 10) / 26) ** 2 * 5
+        h[c] = Math.min(h[c], h[c] + (Math.max(bank, y - 2.6) - h[c]) * smoothstep(2, 20, near[c]))
+    })
     return h
 }
 

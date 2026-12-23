@@ -123,7 +123,7 @@ class Rail:
 
 # ---------------------------------------------------------------------------------------------------------- surfaces
 class Surf:
-    dom_scale = (1.0, 1.0)
+    dom_scale = (1.0, 1.0)      # how the domain is stretched while it is triangulated
 
     def normal(self, uv):
         e = self.eps
@@ -481,6 +481,7 @@ def trim_surface(mesh, surf, bounds, lattice, cuts, panel, cls='paint', dmin=0.0
     lo, hi = bounds.min(0), bounds.max(0)
     keep = np.zeros((0, 2))
     dm = dmin * (1.6 if far else 1)
+    sc = np.array(surf.dom_scale)
     # points on constraint segments count as fixed too
     dense_fixed = np.concatenate([resample(c, dm * 1.2) for c in curves])
     dense_fixed = dense_fixed[(dense_fixed > lo - 0.1).all(1) & (dense_fixed < hi + 0.1).all(1)]
@@ -489,17 +490,17 @@ def trim_surface(mesh, surf, bounds, lattice, cuts, panel, cls='paint', dmin=0.0
         ref = np.concatenate([dense_fixed, keep])
         ok = np.ones(len(L), bool)
         for i in range(0, len(L), 400):
-            d = ((L[i:i + 400, None, :] - ref[None]) ** 2).sum(2)
+            d = (((L[i:i + 400, None, :] - ref[None]) * sc) ** 2).sum(2)
             ok[i:i + 400] = d.min(1) > (dm if li < len(lat) - 1 else dm * 1.7) ** 2
         keep = np.concatenate([keep, L[ok]])
-    verts = [Vector((float(a), float(b))) for a, b in np.concatenate([fixed, keep])]
+    verts = [Vector((float(a), float(b))) for a, b in np.concatenate([fixed, keep]) * sc]
     edges, o = [], 0
     for c in curves:
         n = len(c)
         edges += [(o + i, o + (i + 1) % n) for i in range(n)]
         o += n
     vo, eo, fo, *_ = delaunay_2d_cdt(verts, edges, [], 0, 1e-6, False)
-    V = np.array([(v.x, v.y) for v in vo])
+    V = np.array([(v.x, v.y) for v in vo]) / sc
     F = np.array([f for f in fo if len(f) == 3], int)
     # orientation: domain (u, v) -> normal Pv x Pu, so clockwise in the domain is outwards
     A = (V[F[:, 1], 0] - V[F[:, 0], 0]) * (V[F[:, 2], 1] - V[F[:, 0], 1]) - (V[F[:, 2], 0] - V[F[:, 0], 0]) * (V[F[:, 1], 1] - V[F[:, 0], 1])

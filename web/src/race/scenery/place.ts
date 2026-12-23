@@ -4,6 +4,7 @@ import { ROADS } from '../../shared/world'
 import type { Track } from '../track'
 import { rng } from '../track'
 import { breathe } from '../road/geo'
+import { streamAt } from '../road/stream'
 import type { SceneryCtx } from './index'
 import { stackBuilding, type BuildingSpec } from './buildings'
 import type { Pool, PutOpts } from './pool'
@@ -56,8 +57,8 @@ export class Placer {
         for (const u of [-0.5, 0, 0.5]) for (const v of [-0.5, 0, 0.5]) { const h = this.ground(x + (u * w) * c + (v * d) * s, z - (u * w) * s + (v * d) * c); lo = Math.min(lo, h); hi = Math.max(hi, h) }
         return { lo, hi }
     }
-    /** Dry land: not in the sea. */
-    dry(x: number, z: number, min = 0.6) { return this.ctx.waterY === null || this.ground(x, z) > this.ctx.waterY + min }
+    /** Dry land: not in the sea or a stream. */
+    dry(x: number, z: number, min = 0.6) { const y = this.ground(x, z); return (this.ctx.waterY === null || y > this.ctx.waterY + min) && y > (streamAt(x, z) ?? -99) + 0.25 }
 
     // ---- occupancy ----------------------------------------------------------------------------------------------------------
     private cells(x: number, z: number, r: number, f: (k: number) => void) {
@@ -150,7 +151,10 @@ export class Placer {
     along(step: number, f: (s: number, side: Side, k: number) => void, o: { from?: number, to?: number, sides?: Side[], stagger?: boolean } = {}) {
         const a = o.from ?? 0, b = o.to ?? this.t.length, sides = o.sides ?? [-1, 1]
         let k = 0
-        for (let s = a + step * 0.3; s < b; s += step, k++) for (const side of sides) f(s + (o.stagger && side > 0 ? step / 2 : 0), side, k)
+        for (let s = a + step * 0.3; s < b; s += step, k++) for (const side of sides) {
+            const at = s + (o.stagger && side > 0 ? step / 2 : 0)
+            if (!this.t.bridge[this.t.idxAt(at)]) f(at, side, k)
+        }
     }
     /** Random points in a band behind the barriers. density = points per 1000 m2. */
     async scatter(from: number, to: number, density: number, f: (x: number, z: number, d: number, s: number, side: Side) => void, s0 = 0, s1 = this.t.length): Promise<void> {

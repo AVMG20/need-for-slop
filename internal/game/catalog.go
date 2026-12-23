@@ -131,7 +131,7 @@ func cosmeticOptions() []CosmeticOption {
 	for i, s := range []struct {
 		name string
 		cash int64
-	}{{"None", 0}, {"Lip", 600}, {"Ducktail", 1_200}, {"Wing", 2_500}, {"GT Wing", 4_000}} {
+	}{{"Stock", 0}, {"Lip", 600}, {"Ducktail", 1_200}, {"Wing", 2_500}, {"GT Wing", 4_000}} {
 		add("spoiler", i, s.name, s.cash)
 	}
 	add("kit", 0, "Stock", 0)

@@ -234,7 +234,7 @@ func (p *Profile) TrackUnlocked(t *TrackMeta) bool {
 }
 
 // MaxPrestige is how many times there are new rounds to go to.
-const MaxPrestige = 1
+const MaxPrestige = 2
 
 // Completed reports whether the player won the track in this round, on Medium or harder.
 func (p *Profile) Completed(t *TrackMeta) bool {

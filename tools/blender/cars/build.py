@@ -13,7 +13,7 @@ OUT = os.path.join(HERE, '..', '..', '..', 'web', 'src', 'assets', 'models', 'ca
 def registry():
     import inspect
     cars = {}
-    for mod in ('cars_a', 'cars_b'):
+    for mod in ('cars_a', 'cars_b', 'cars_c', 'cars_d'):
         if not os.path.exists(os.path.join(HERE, mod + '.py')): continue
         m = __import__(mod)
         found = [c for _, c in inspect.getmembers(m, inspect.isclass)] + list(getattr(m, 'SOON', []))

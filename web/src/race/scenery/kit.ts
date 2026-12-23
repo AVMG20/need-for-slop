@@ -49,25 +49,30 @@ function convert(mesh: THREE.Mesh): THREE.BufferGeometry {
     return out
 }
 
-let kit: Promise<Kit> | null = null
-export function loadKit(): Promise<Kit> {
-    return kit ??= (async () => {
-        const loader = new GLTFLoader(), map: Kit = new Map(), fars = new Map<string, THREE.BufferGeometry>()
-        const files = await Promise.all(Object.values(FILES).map(u => loader.loadAsync(u)))
-        const meshes: THREE.Mesh[] = []
-        for (const f of files) f.scene.traverse(o => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh) })
-        for (const m of meshes) {
-            await breathe()
-            const geo = convert(m)
-            const far = /^(.*)_far$/.exec(m.name)
-            if (far) { fars.set(far[1], geo); continue }
-            const bb = geo.boundingBox!, bs = geo.boundingSphere!
-            map.set(m.name, {
-                name: m.name, geo, far: null, size: bb.getSize(new THREE.Vector3()), min: bb.min, max: bb.max, center: bs.center, radius: bs.radius,
-                tris: geo.index!.count / 3, meta: m.userData,
-            })
-        }
-        for (const [k, g] of fars) { const a = map.get(k); if (a) a.far = g }
-        return map
-    })()
+/** What every track loads; the other files are for the tracks that ask for them. */
+const BASE = ['city', 'industry', 'low', 'nature', 'race', 'special', 'street']
+export const EXTRA = Object.keys(FILES).map(f => /(\w+)\.glb$/.exec(f)![1]).filter(g => !BASE.includes(g))
+const loaded = new Map<string, Promise<Asset[]>>()
+
+async function loadGroup(group: string): Promise<Asset[]> {
+    const file = await new GLTFLoader().loadAsync(FILES[`../../assets/models/scenery/${group}.glb`]), out: Asset[] = [], fars = new Map<string, THREE.BufferGeometry>(), meshes: THREE.Mesh[] = []
+    file.scene.traverse(o => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh) })
+    for (const m of meshes) {
+        await breathe()
+        const geo = convert(m)
+        const far = /^(.*)_far$/.exec(m.name)
+        if (far) { fars.set(far[1], geo); continue }
+        const bb = geo.boundingBox!, bs = geo.boundingSphere!
+        out.push({
+            name: m.name, geo, far: null, size: bb.getSize(new THREE.Vector3()), min: bb.min, max: bb.max, center: bs.center, radius: bs.radius,
+            tris: geo.index!.count / 3, meta: m.userData,
+        })
+    }
+    for (const a of out) a.far = fars.get(a.name) ?? null
+    return out
+}
+
+export async function loadKit(extra: string[] = []): Promise<Kit> {
+    const groups = await Promise.all([...BASE, ...extra].map(g => { let l = loaded.get(g); if (!l) loaded.set(g, l = loadGroup(g)); return l }))
+    return new Map(groups.flat().map(a => [a.name, a]))
 }

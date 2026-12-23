@@ -53,7 +53,7 @@ uniform sampler2D tScene, tDepth;
 uniform vec2 uTexel;
 uniform vec3 uInk; uniform vec2 uInkP; uniform float uPx;
 uniform mat4 uProj, uInvProj, uView, uInvView;
-uniform vec3 uFogC;
+uniform vec3 uFogC; uniform float uMiss;
 uniform float uTime;
 ${DEPTH}
 float iz(vec2 uv) { return invZ(texture2D(tDepth, uv).r); }
@@ -75,7 +75,7 @@ void main() {
         vec2 w = vec2(noise(wp.xz * vec2(2.3, 2.1)) - 0.5, noise(wp.zx * vec2(1.9, 2.6) + 7.0) - 0.5) * 0.035 + (hash(gl_FragCoord.xy + fract(uTime) * 61.0) - 0.5) * 0.006;
         vec3 n = normalize((uView * vec4(w.x, 1.0, w.y, 0.0)).xyz);
         vec3 v = normalize(p), r = reflect(v, n);
-        vec3 refl = uFogC * 0.55; float hit = 0.0;
+        vec3 refl = uFogC * uMiss; float hit = 0.0;
         float dt = 0.10 + -p.z * 0.012, t = 0.12 + -p.z * 0.010;
         vec2 uv = vUv; vec3 q = p;
         for (int i = 0; i < 34; i++) {
@@ -290,7 +290,7 @@ export function createPipeline(container: HTMLElement, quality: Quality): Pipeli
     const proj = v(new THREE.Matrix4()), invProj = v(new THREE.Matrix4()), view = v(new THREE.Matrix4()), invView = v(new THREE.Matrix4())
     const inkU = {
         tScene: v(sceneRT.texture), tDepth: v(sceneRT.depthTexture), uTexel: texel, uNear: near, uFar: far, uTime: time,
-        uInk: v(new THREE.Color()), uInkP: v(new THREE.Vector2()), uPx: v(1), uProj: proj, uInvProj: invProj, uView: view, uInvView: invView, uFogC: v(new THREE.Color()),
+        uInk: v(new THREE.Color()), uInkP: v(new THREE.Vector2()), uPx: v(1), uProj: proj, uInvProj: invProj, uView: view, uInvView: invView, uFogC: v(new THREE.Color()), uMiss: v(0.55),
     }
     const inkMat = pass(INK, inkU), inkWetMat = pass(INK, inkU, { SSR: '1' })
     const stepU = { tMap: v(null as THREE.Texture | null), uTexel: v(new THREE.Vector2()), uGain: v(1) }
@@ -375,6 +375,7 @@ export function createPipeline(container: HTMLElement, quality: Quality): Pipeli
             view.value.copy(cam.matrixWorldInverse); invView.value.copy(cam.matrixWorld)
             inkU.uInk.value.copy(look.ink.color); inkU.uInkP.value.set(look.ink.strength, look.ink.fade)
             inkU.uFogC.value.copy(look.fogColor)
+            inkU.uMiss.value = look.night > 0.5 ? 0.55 : 1.1          // by day a puddle that shows nothing else shows the bright sky
             quad.draw(renderer, high && look.wet > 0 ? inkWetMat : inkMat, inkRT)
 
             const g = look.grade

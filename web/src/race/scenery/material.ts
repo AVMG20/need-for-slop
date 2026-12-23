@@ -15,6 +15,8 @@ export interface KitUniforms {
     uAtlas: { value: THREE.Texture | null }
     uWind: { value: number }
     uCheer: { value: number }
+    /** small sign (number in the atlas) on depots and sheds: whose district this is */
+    uDepot: { value: number }
 }
 
 /** Cells of the sign atlas (tools/blender/scenery/signs.mjs): 16 x 32 cells of 256 x 64 px. */
@@ -57,7 +59,7 @@ const VERTEX = /* glsl */`
 const PARS_F = /* glsl */`
 flat varying vec4 vFx; flat varying vec3 vTint; flat varying vec3 vAcc; flat varying float vSeed;
 varying vec2 vKUv; varying vec3 vKNor;
-uniform float uLit; uniform vec3 uSkyTop, uSkyLow, uCity; uniform sampler2D uAtlas;
+uniform float uLit, uDepot; uniform vec3 uSkyTop, uSkyLow, uCity; uniform sampler2D uAtlas;
 #define NR_MASK (vFx.x > 5.5 && vFx.x < 6.5 ? 0.0 : 1.0)
 vec3 kitEmit = vec3(0.0);
 float kh(float n) { return fract(sin(n * 127.1 + 11.7) * 43758.5453); }
@@ -160,7 +162,7 @@ const ALBEDO = /* glsl */`
     else if (k < 4.5) { kitEmit += col * (par > 0.5 ? mix(0.55, 1.15, uNight) : mix(0.10, 2.4, uNight)); col *= 1.0 - 0.6 * uNight; }
     else if (k < 6.5) { col *= vTint; }
     else if (k < 7.5) {
-        vec4 c = signCell(par, fract(vSeed * 7.13 + rnd));
+        vec4 c = signCell(abs(par - 27.0) < 0.5 ? 3.0 + uDepot : par, fract(vSeed * 7.13 + rnd));
         vec2 s = (c.xy + clamp(vec2(vKUv.x, 1.0 - vKUv.y), 0.004, 0.996) * c.zw) / vec2(16.0, 32.0);
         col = texture2D(uAtlas, s).rgb;
         kitEmit += col * uNight * (q > 1.5 ? 0.95 : 0.22);
@@ -201,7 +203,7 @@ export async function makeKitMaterial(palette: Palette): Promise<KitMaterial> {
         uLit: { value: night ? 0.46 : 0.12 },
         uSkyTop: { value: new THREE.Color(palette.sky[1]) }, uSkyLow: { value: new THREE.Color(palette.sky[2]) },
         uCity: { value: new THREE.Color(palette.sky[0]).lerp(new THREE.Color(palette.ambGround), night ? 0.1 : 0.35).multiplyScalar(night ? 0.5 : 0.55) },
-        uAtlas: { value: tex }, uWind: { value: 1 }, uCheer: { value: 1 },
+        uAtlas: { value: tex }, uWind: { value: 1 }, uCheer: { value: 1 }, uDepot: { value: 24 },
     }
     const material = toonMaterial({
         vertexColors: true, name: 'scenery-kit',

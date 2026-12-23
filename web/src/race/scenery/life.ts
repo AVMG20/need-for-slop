@@ -53,7 +53,8 @@ export function gulls(p: Placer, x: number, y: number, z: number, n = 7, r = 26)
 }
 
 export function balloon(p: Placer, x: number, y: number, z: number, accent: string, s = 1, tint = '#f3c548') {
-    const h = p.pool.put('balloon', x, y, z, { accent, tint, s }), ph = p.rnd() * 9
+    // at night the burners light the envelope from inside
+    const lit = (c: string) => new THREE.Color(c).multiplyScalar(p.night ? 3.4 : 1), h = p.pool.put('balloon', x, y, z, { accent: lit(accent), tint: lit(tint), s }), ph = p.rnd() * 9
     p.anims.push(t => { pose(x + Math.sin(t * 0.03 + ph) * 30, y + Math.sin(t * 0.18 + ph) * 3, z + Math.cos(t * 0.027 + ph) * 24, ph, Math.sin(t * 0.4 + ph) * 0.015, 0, s); p.pool.set(h, m4) })
 }
 

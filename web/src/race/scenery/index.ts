@@ -10,7 +10,17 @@ import { makeKitMaterial } from './material'
 import { Placer } from './place'
 import { Pool } from './pool'
 import { parkedPool } from './town'
-import { DRESS } from './tracks'
+import { island } from './island'
+import { pinewood } from './pinewood'
+import { airfield } from './airfield'
+import { DRESS, type Dress } from './tracks'
+
+/** Tracks in files of their own, with the asset groups that only they load. */
+const OWN: Record<string, { dress: Dress, kit: string[] }> = {
+    'pinewood-trail': { dress: pinewood, kit: ['forest'] },
+    'runway-rush': { dress: airfield, kit: ['airfield'] },
+    'island-bridge': { dress: island, kit: ['island'] },
+}
 
 export interface SceneryCtx {
     root: THREE.Object3D
@@ -34,10 +44,12 @@ export interface SceneryView {
 
 /** View distance of ground clutter is short, so the pool stays small per frame. */
 export async function buildScenery(ctx: SceneryCtx): Promise<SceneryView> {
-    const [kit, mat, cars] = await Promise.all([loadKit(), makeKitMaterial(ctx.palette), parkedCars().catch(() => [])])
+    const own = OWN[ctx.track.geo.id]
+    const [kit, mat, cars] = await Promise.all([loadKit(own?.kit), makeKitMaterial(ctx.palette), parkedCars().catch(() => [])])
+    mat.uniforms.uDepot.value = { 'foundry-circuit': 25, 'runway-rush': 9 }[ctx.track.geo.id as string] ?? 24
     const pool = new Pool(kit, mat.material, ctx.quality), p = new Placer(ctx, pool)
     parkedPool(p, cars)
-    await DRESS[ctx.track.geo.id]?.(p)
+    await (own?.dress ?? DRESS[ctx.track.geo.id])?.(p)
     await pool.build()
     pool.group.userData.pool = pool
     ctx.root.add(pool.group)

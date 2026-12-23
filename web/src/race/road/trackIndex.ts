@@ -89,6 +89,9 @@ export class TrackIndex {
     /** True when a disc of radius r at (x, z) stays clear of every road (side streets too) by `margin` beyond its barriers. */
     clear(x: number, z: number, r: number, margin = 1): boolean {
         const n = this.nearest(x, z, this.track.wallOffset + 10 + margin + r, this.tmp)
-        return (!n.t || n.dist > n.wall + margin + r) && !this.sideAt(x, z, r + margin)
+        // a run-off begins and ends with a step in the barrier: count the wider side of it
+        let wall = n.wall
+        if (n.t) { const t = n.t, w = n.lat < 0 ? t.wallL : t.wallR, k = Math.ceil((4 + r) / t.ds); for (let i = Math.max(0, n.idx - k); i <= Math.min(t.n, n.idx + k); i++) if (w[i] > wall) wall = w[i] }
+        return (!n.t || n.dist > wall + margin + r) && !this.sideAt(x, z, r + margin)
     }
 }
