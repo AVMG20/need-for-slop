@@ -60,8 +60,8 @@ func TestDevPlayerFlow(t *testing.T) {
 	c.errorFor("POST", "/api/garage/cosmetic", map[string]any{"carId": game.StarterCarID, "slot": "finish", "value": "chrome"}, 400, "gems")
 
 	// Race: invalid events, then a win paid exactly once.
-	c.errorFor("POST", "/api/race/start", map[string]any{"trackId": "summit-pass", "power": 400}, 400, "Reach PR 400")
-	c.errorFor("POST", "/api/race/start", map[string]any{"trackId": "harbor-loop", "power": 200}, 400, "Power must be")
+	c.errorFor("POST", "/api/race/start", map[string]any{"trackId": "summit-pass", "power": 400}, 400, "Reach PR 280")
+	c.errorFor("POST", "/api/race/start", map[string]any{"trackId": "harbor-loop", "power": 200}, 400, "Reload the game")
 	var quote struct {
 		Power   int
 		Payouts []int64
@@ -112,9 +112,32 @@ func TestDevPlayerFlow(t *testing.T) {
 		t.Fatalf("me after race: %+v", me)
 	}
 
+	// Bob is slower with a ghost; both are on the board, and each gets the other's ghost plus their own.
+	bob.must("POST", "/api/race/start", map[string]any{"trackId": "harbor-loop", "power": 100, "time": "day"}, &setup)
+	e.later(20 * time.Minute)
+	bob.must("POST", "/api/race/finish", map[string]any{"raceId": setup.RaceID, "finished": true, "place": 1, "timeMs": 155_000, "ghost": []byte("drive")}, &reward)
+	var board struct{ Times []store.BestTime }
+	bob.must("GET", "/api/times?track=harbor-loop", nil, &board)
+	if len(board.Times) != 2 || board.Times[0].Name != "Alice" || board.Times[0].TimeMs != 150_000 || board.Times[1].Name != "Bob" || board.Times[1].Car.CarID != game.StarterCarID {
+		t.Fatalf("board %+v", board)
+	}
+	var ghosts struct{ Ghosts []store.Ghost }
+	c.must("GET", "/api/ghosts?track=harbor-loop", nil, &ghosts)
+	if len(ghosts.Ghosts) != 1 || ghosts.Ghosts[0].Name != "Bob" || string(ghosts.Ghosts[0].Data) != "drive" {
+		t.Fatalf("ghosts %+v", ghosts)
+	}
+	c.errorFor("GET", "/api/times?track=nowhere", nil, 400, "Unknown track")
+
+	// A new season clears the records but nothing else.
+	old := game.Profile{Cash: 5, Wins: 3, Season: game.TimesSeason - 1, Records: map[string]int64{"harbor-loop": 1}}
+	if old.Loaded(); len(old.Records) != 0 || old.Season != game.TimesSeason || old.Wins != 3 || old.Cash != 5 {
+		t.Fatalf("after a new season: %+v", old)
+	}
+
 	// Rich enough to reach the top: stars follow the state.
 	if _, _, err := e.store.Update(context.Background(), me.Player.ID, func(tx *store.Tx) error {
 		tx.Player.Profile.Cash = 10_000_000
+		tx.Player.Profile.Prestige = 1
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -132,7 +155,7 @@ func TestDevPlayerFlow(t *testing.T) {
 	if me.BestPR != 500 || me.Stars != 4 {
 		t.Fatalf("maxed hypercar: PR %d stars %d", me.BestPR, me.Stars)
 	}
-	c.must("POST", "/api/race/start", map[string]any{"trackId": "summit-pass", "power": 480}, &setup)
+	c.must("POST", "/api/race/start", map[string]any{"trackId": "summit-pass", "power": 500}, &setup)
 	c.must("POST", "/api/race/finish", map[string]any{"raceId": setup.RaceID, "place": 1, "timeMs": 120_000}, &reward)
 	if reward.Stars != 5 || !reward.StarUp {
 		t.Fatalf("legend star: %+v", reward)

@@ -12,6 +12,7 @@ import { Feedback } from './feedback'
 import { RaceFx, type GroundLook } from './fx/index'
 import { SpikeView } from './fx/spikes'
 import { Hud } from './hud'
+import { GhostCar, GhostRecorder } from './ghost'
 import { finishInfo, hudState } from './hudFeed'
 import type { AudioLevels, HudEvent, HudState, RaceHud } from './hud/state'
 import { InputManager } from './input'
@@ -24,6 +25,7 @@ import { NO_INPUT, STEP, type CarInput } from './vehicle'
 
 const INTRO = 6.2           // s of grid shots before the countdown
 const LEVELS_KEY = 'nitrorush.audio'
+const v3 = new THREE.Vector3()
 const NO_ACTIONS = { reset: false, camera: false, pause: false, restart: false, lookBack: false, any: false }
 
 export class RaceSession {
@@ -35,6 +37,8 @@ export class RaceSession {
     private world!: WorldView
     private views = new Map<Racer, CarView>()
     private me!: CarView
+    private ghosts: GhostCar[] = []
+    private recorder = new GhostRecorder()
     private input = new InputManager()
     private camera: RaceCamera
     private fx!: RaceFx
@@ -119,6 +123,7 @@ export class RaceSession {
         this.camera.cam.updateProjectionMatrix()
         for (const r of this.sim.all) this.views.set(r, new CarView(r, this.scene, this.world.lights, night))
         this.me = this.views.get(this.sim.player)!
+        for (const g of opts.ghosts ?? []) try { this.ghosts.push(new GhostCar(g, this.scene)) } catch (e) { console.warn('[race] ghost skipped', e) }
         this.target.height = this.me.model.dims.height
         if (this.net) for (const [r, v] of this.views) if (r.kind === 'remote') v.netQuat = this.net.view(r.spec.id).quat
         this.fx = new RaceFx(this.scene, track, groundLook(track, setup, this.world), opts.quality)
@@ -223,7 +228,7 @@ export class RaceSession {
         const info = finishInfo(this.sim, this.bestLap(), style.score, busted, null, !!this.net)
         this.outcome = {
             finished: !busted, place: info.place, totalRacers: this.sim.racers.length, timeMs: info.timeMs, bestLapMs: Math.round(this.bestLap()),
-            damage: Math.round(p.veh.overallDamage * 1000) / 1000, busted, style,
+            damage: Math.round(p.veh.overallDamage * 1000) / 1000, busted, style, ghost: busted ? null : this.recorder.encode(),
         }
         if (busted) this.audio.busted()
         else {
@@ -275,7 +280,7 @@ export class RaceSession {
                 close()
                 this.opts.onQuit?.()
                 const p = this.sim.player
-                this.finish({ finished: false, place: this.sim.ranking().indexOf(p) + 1, totalRacers: this.sim.racers.length, timeMs: Math.round(this.sim.raceMs), bestLapMs: Math.round(this.bestLap()), damage: p.veh.overallDamage, busted: false, style: this.sim.style.result(p.veh) })
+                this.finish({ finished: false, place: this.sim.ranking().indexOf(p) + 1, totalRacers: this.sim.racers.length, timeMs: Math.round(this.sim.raceMs), bestLapMs: Math.round(this.bestLap()), damage: p.veh.overallDamage, busted: false, style: this.sim.style.result(p.veh), ghost: null })
             },
             levels: this.levels,
             onLevels: l => { this.levels = { ...l }; this.audio.setLevels(l); saveLevels(l); this.opts.onLevels?.(l) },
@@ -284,6 +289,7 @@ export class RaceSession {
 
     private restart() {
         this.sim.reset()
+        this.recorder.reset()
         this.fx.clear()
         this.feedback.reset()
         for (const v of this.views.values()) v.renew()
@@ -334,6 +340,9 @@ export class RaceSession {
         this.perf.sim += (performance.now() - t0 - this.perf.sim) * 0.05
 
         if (this.phase === 'race') {
+            const g = this.me.model.group
+            v3.copy(p.veh.pos)
+            this.recorder.add(p.finished ? p.finishMs : this.sim.raceMs, v3, g.quaternion, p.veh.raceDist, p.veh.nitroActive, p.veh.brake > 0.1)
             for (const e of this.sim.events) {
                 if (e.type === 'finish' && e.racer === p) { this.endRace(false); break }
                 if (e.type === 'busted') { this.endRace(true); break }
@@ -357,6 +366,7 @@ export class RaceSession {
             if (r.kind === 'remote') { const n = this.net.view(r.spec.id); view.netBrake = n.brake; view.netNitro = n.nitro } else if (view.netQuat) view.netQuat = null
         }
         for (const view of this.views.values()) view.update(alpha, dt, sim.time, view === this.me || this.phase === 'intro' ? null : this.camera.cam.position)
+        for (const g of this.ghosts) g.update(dt, sim.raceMs, this.phase === 'race' || this.phase === 'countdown', this.me.pos, this.camera.cam.position)
         this.props.sync()
         this.spikes.sync(sim.spikes)
 
@@ -385,7 +395,7 @@ export class RaceSession {
         this.world.update(dt, this.camera.cam)
         if (real > 0 || dt > 0) {
             this.hud.setVisible(this.phase !== 'intro')
-            this.hud.update(hudState(sim, this.phase, this.views, this.feedback.bestLapMs))
+            this.hud.update(hudState(sim, this.phase, this.views, this.feedback.bestLapMs, this.ghosts))
             this.hear(real)
         }
         if (!this.muteDraw) this.pipe.render(this.scene, this.camera.cam, dt)
@@ -450,6 +460,7 @@ export class RaceSession {
         this.net?.dispose()
         this.input.dispose()
         for (const v of this.views.values()) v.dispose()
+        for (const g of this.ghosts) g.dispose()
         this.fx?.dispose()
         this.props?.dispose()
         this.spikes?.dispose()

@@ -1,10 +1,12 @@
 // Shared by the headless driving scripts: the cars of the running server's catalog at any upgrade stage, and a car park
 // (a huge flat field) to measure on. Run with bun; needs the dev server on :8080 for the catalog.
 import type { Catalog, CarDef, CarStats, CarVisual } from '../../web/src/shared/types'
+import { applyRound } from '../../web/src/shared/rounds'
 import { Track } from '../../web/src/race/track'
 import { Vehicle, STEP, NO_INPUT, type CarInput } from '../../web/src/race/vehicle'
 
-export async function catalog(): Promise<Catalog> { return (await fetch('http://localhost:8080/api/catalog')).json() }
+/** ROUND=1 for the tracks as they are after a prestige. */
+export async function catalog(): Promise<Catalog> { const c = await (await fetch('http://localhost:8080/api/catalog')).json(); applyRound(c, +(process.env.ROUND ?? 0)); return c }
 export async function cars(): Promise<CarDef[]> { return (await catalog()).cars.filter(c => !c.comingSoon) }
 
 export function statsAt(c: CarDef, t: number): CarStats {

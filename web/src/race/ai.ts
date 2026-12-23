@@ -166,7 +166,7 @@ export class AIDriver {
         const r = this.rand = rng(seed)
         this.char = { nerve: clamp(r() * 0.8 + s * 0.25, 0, 1), calm: clamp(r() * 0.55 + s * 0.5, 0, 1), show: r(), temper: r() }
         // police only have to look busy; racers know their corners, the power of their car is what sets them apart
-        const [c0, c1, b0, b1] = kind === 'racer' ? [0.84, 0.14, 0.88, 0.1] : [0.53, 0.32, 0.6, 0.32]
+        const [c0, c1, b0, b1] = kind === 'racer' ? [0.73, 0.3, 0.88, 0.1] : [0.53, 0.32, 0.6, 0.32]
         const corner = perfect?.corner ?? c0 + c1 * s + 0.02 * this.char.nerve, brake = perfect?.brake ?? b0 + b1 * s + 0.05 * this.char.nerve
         this.profile = speedProfile(track, this.line.curv, car, corner, brake)
         this.offLine = speedProfile(track, track.curv, car, corner, brake)

@@ -1,7 +1,7 @@
 // From a menu into the race and back: start call, loading screen, runRace, finish call, results.
 import { api } from '../net/api'
 import { GAME_SLUG, tellHub } from '../net/hub'
-import type { RaceOutcome, RaceReward, RaceSetup, RaceTime } from '../shared/types'
+import type { GhostTime, RaceOutcome, RaceReward, RaceSetup, RaceTime } from '../shared/types'
 import { h, sleep, svg } from './dom'
 import { closeDialogs, toast } from './dialog'
 import { TIPS } from './copy'
@@ -22,7 +22,8 @@ export class StandingsFeed {
     set(s: Standing[]): void { this.standings = s; this.subs.forEach(f => f()) }
     on(f: () => void): () => void { this.subs.add(f); return () => { this.subs.delete(f) } }
 }
-export interface ResultsArg { setup: RaceSetup, outcome: RaceOutcome, reward: RaceReward | null, feed: StandingsFeed | null }
+/** `rival` is the best time of anybody else before this race. */
+export interface ResultsArg { rival: GhostTime | null, setup: RaceSetup, outcome: RaceOutcome, reward: RaceReward | null, feed: StandingsFeed | null }
 
 let racing = false
 export const isRacing = (): boolean => racing
@@ -53,18 +54,20 @@ async function race(setup: RaceSetup, feed: StandingsFeed | null): Promise<void>
     const loading = loadingScreen(setup)
     document.body.append(loading.el)
     const shown = performance.now()
-    const engine = import('../race/index')
+    const engine = import('../race/index'), ghostly = api.ghosts(setup.trackId).catch(() => [])
     await sleep(320)
     stage().stop()
     document.body.classList.add('racing')
-    let outcome: RaceOutcome | null = null
+    let outcome: RaceOutcome | null = null, found: GhostTime[] = []
     try {
         const { runRace, preloadRace } = await engine
-        await preloadRace(setup)
+        found = await ghostly
+        const ghosts = settings.ghosts ? found.map(g => ({ id: 'ghost-' + g.playerId, name: g.name, timeMs: g.timeMs, mine: g.playerId === me().player.id, record: g.place === 1, carId: g.car.carId, cosmetics: g.car.cosmetics, data: g.data })) : []
+        await preloadRace(setup, ghosts)
         // long enough to read the tip; multiplayer has a fixed start time
         if (setup.mode === 'solo') await sleep(Math.max(0, 1500 - (performance.now() - shown)))
         outcome = await runRace(root, setup, {
-            socket: setup.mode === 'mp' ? store.socket : null, playerId: me().player.id, quality: settings.quality, trackName: trackMeta(setup.trackId)?.name,
+            socket: setup.mode === 'mp' ? store.socket : null, playerId: me().player.id, quality: settings.quality, ghosts, trackName: trackMeta(setup.trackId)?.name,
             levels: { sfx: settings.sfx, music: settings.music }, onLevels: updateSettings,
             onReady: () => requestAnimationFrame(() => requestAnimationFrame(loading.done)),
         })
@@ -75,15 +78,16 @@ async function race(setup: RaceSetup, feed: StandingsFeed | null): Promise<void>
     if (!outcome) { leave(root, loading.done); void go('map', {}, true); return }
 
     let reward: RaceReward | null = null
+    const best = me().trackRecords[setup.trackId], record = outcome.finished && (!best || outcome.timeMs < best)
     try {
         reward = await api.raceFinish({
             raceId: setup.raceId, finished: outcome.finished, place: outcome.place, timeMs: Math.round(outcome.timeMs), bestLapMs: Math.round(outcome.bestLapMs),
-            damage: outcome.damage, styleScore: Math.round(outcome.style?.score ?? 0),
+            damage: outcome.damage, styleScore: Math.round(outcome.style?.score ?? 0), ghost: record ? outcome.ghost ?? undefined : undefined,
         })
     } catch { /* toast shown; the results say it was not confirmed */ }
     const gems = me().player.gems
     try { setMe(await api.me()) } catch { /* keep the old state */ }
-    await go('results', { setup, outcome, reward, feed } satisfies ResultsArg, true)
+    await go('results', { setup, outcome, reward, feed, rival: found.find(g => g.playerId !== me().player.id) ?? null } satisfies ResultsArg, true)
     leave(root, loading.done)
     if (reward?.starUp) tellHub({ type: 'star', game: GAME_SLUG, stars: reward.stars })
     if (reward?.bounty || me().player.gems !== gems) tellHub({ type: 'wallet', gems: me().player.gems })

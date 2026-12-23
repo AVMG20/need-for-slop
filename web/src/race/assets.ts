@@ -17,6 +17,6 @@ export async function loadWorld(scene: THREE.Scene, pipe: Pipeline, track: Track
     return buildWorld(scene, pipe.renderer, track, { quality, seed: setup.seed, time: setup.time ?? 'day' })
 }
 
-export async function preload(setup: RaceSetup): Promise<void> {
-    await preloadCars([setup.you, ...setup.opponents, ...setup.remotes].map(r => r.car.carId), { police: (setup.heat ?? 0) > 0 })
+export async function preload(setup: RaceSetup, more: string[] = []): Promise<void> {
+    await preloadCars([...[setup.you, ...setup.opponents, ...setup.remotes].map(r => r.car.carId), ...more], { police: (setup.heat ?? 0) > 0 })
 }

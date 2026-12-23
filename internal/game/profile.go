@@ -22,7 +22,10 @@ type Profile struct {
 	Cars         []*CarState      `json:"cars"`
 	Unlocked     []string         `json:"unlocked"` // gem cosmetic keys
 	BoostLeft    int              `json:"boostLeft"`
-	Records      map[string]int64 `json:"records"`
+	Records      map[string]int64 `json:"records"` // best time per track, this season
+	Season       int              `json:"season"`
+	Beaten       map[string]int   `json:"beaten"`   // highest rival power beaten per track
+	Prestige     int              `json:"prestige"` // how often the player went on to the next round
 	BestWinPower int              `json:"bestWinPower"`
 	Stars        int              `json:"stars"` // highest level reached; never drops
 }
@@ -35,6 +38,8 @@ func NewProfile() *Profile {
 		Cars:      []*CarState{{CarID: StarterCarID, Cosmetics: starter.DefaultCosmetics, Owned: []string{}}},
 		Unlocked:  []string{},
 		Records:   map[string]int64{},
+		Beaten:    map[string]int{},
+		Season:    TimesSeason,
 	}
 }
 
@@ -239,25 +244,58 @@ func applyCosmetic(c *Cosmetics, slot string, value any) error {
 }
 
 func (p *Profile) TrackUnlocked(t *TrackMeta) bool {
-	return !t.ComingSoon && p.BestPR() >= t.MinPR
+	return !t.ComingSoon && p.BestPR() >= t.Round(p.Prestige).MinPR
 }
 
-// CheckEvent validates a solo event choice: the track is unlocked and the power is selectable.
+// MaxPrestige is how many times there are new rounds to go to.
+const MaxPrestige = 1
+
+// Completed reports whether the player won the track in this round, on Medium or harder.
+func (p *Profile) Completed(t *TrackMeta) bool {
+	r := t.Round(p.Prestige)
+	return len(r.Levels) > 1 && p.Beaten[t.ID] >= r.Levels[1].Power
+}
+
+// PrestigePR is the car needed for the next round: what its first track asks.
+func (p *Profile) PrestigePR() int {
+	first, _ := Track("harbor-loop")
+	return first.Round(p.Prestige + 1).MinPR
+}
+
+// CanPrestige reports whether every track is completed and there is a car that can take on the next round.
+func (p *Profile) CanPrestige() bool {
+	if p.Prestige >= MaxPrestige || p.BestPR() < p.PrestigePR() {
+		return false
+	}
+	for _, t := range Get().Tracks {
+		if !t.ComingSoon && !p.Completed(t) {
+			return false
+		}
+	}
+	return true
+}
+
+// StartPrestige brings every track back with faster rivals, locked again until the car is good enough. Cars, parts, cash,
+// stars and best times stay; what is beaten starts over.
+func (p *Profile) StartPrestige() error {
+	if !p.CanPrestige() {
+		return UserError(fmt.Sprintf("Win every track on Medium or harder and reach PR %d first", p.PrestigePR()))
+	}
+	p.Prestige++
+	p.Beaten = map[string]int{}
+	return nil
+}
+
+// CheckEvent validates a solo event choice: the track is unlocked and has a level with this power.
 func (p *Profile) CheckEvent(t *TrackMeta, power int) error {
 	if t.ComingSoon {
 		return UserError("This event is coming soon")
 	}
 	if !p.TrackUnlocked(t) {
-		return UserError(fmt.Sprintf("Reach PR %d to unlock %s", t.MinPR, t.Name))
+		return UserError(fmt.Sprintf("Reach PR %d to unlock %s", t.Round(p.Prestige).MinPR, t.Name))
 	}
-	return CheckPower(t, power, p.ActivePR())
-}
-
-// CheckPower validates an AI power for a track and a car PR.
-func CheckPower(t *TrackMeta, power, carPR int) error {
-	hi := max(t.MinPR, MaxPower(carPR))
-	if power < t.MinPR || power > hi || power%PowerStep != 0 {
-		return UserError(fmt.Sprintf("Power must be between %d and %d in steps of %d", t.MinPR, hi, PowerStep))
+	if _, ok := t.Round(p.Prestige).Level(power); !ok {
+		return UserError("This event has changed. Reload the game to see the new levels.")
 	}
 	return nil
 }
@@ -302,6 +340,7 @@ func (p *Profile) ApplyRace(r RaceResult) (pay RacePay) {
 	if r.Finished && r.Place == 1 {
 		p.Wins++
 		p.BestWinPower = max(p.BestWinPower, r.Power)
+		p.Beaten[r.TrackID] = max(p.Beaten[r.TrackID], r.Power)
 	}
 	if r.Finished && r.TimeMs > 0 {
 		if old, ok := p.Records[r.TrackID]; !ok || r.TimeMs < old {
@@ -327,7 +366,7 @@ func (p *Profile) CheckOffer(o *GemOffer) error {
 
 // OfferCash is what the cash bundle pays this player.
 func (p *Profile) OfferCash() int64 {
-	return Base(max(MinPower, p.BestPR()/PowerStep*PowerStep))
+	return Base(max(StarterPower, p.BestPR()/PowerStep*PowerStep))
 }
 
 // ApplyOffer delivers a gem offer.

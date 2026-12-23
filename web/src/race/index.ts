@@ -3,9 +3,11 @@ import type { RaceOutcome, RaceSetup } from '../shared/types'
 import type { GameSocket } from '../net/socket'
 import { preload } from './assets'
 import type { AudioLevels } from './hud/state'
+import type { GhostInfo } from './ghost'
 import { RaceSession } from './session'
 
 export type { AudioLevels } from './hud/state'
+export type { GhostInfo } from './ghost'
 
 export interface RaceOptions {
     /** Multiplayer only: the shared socket (already connected). null for solo. */
@@ -15,6 +17,8 @@ export interface RaceOptions {
     quality: 'low' | 'high'
     /** Shown on the grid; default is made from the track id. */
     trackName?: string
+    /** Best times to race against, as see-through cars. */
+    ghosts?: GhostInfo[]
     /** Volumes 0..1. Left out: the race remembers its own. */
     levels?: AudioLevels
     /** The player changed them in the pause menu. */
@@ -30,14 +34,14 @@ export interface RaceOptions {
 }
 
 /** Loads what a race needs ahead of time (car models, world assets), e.g. while the event panel is open. Cached. */
-export async function preloadRace(setup: RaceSetup): Promise<void> { await preload(setup) }
+export async function preloadRace(setup: RaceSetup, ghosts: GhostInfo[] = []): Promise<void> { await preload(setup, ghosts.map(g => g.carId)) }
 
 /**
  * Takes over `container` (full screen), runs grid -> countdown -> race -> finish, then resolves.
  * Every GPU resource and listener is gone before it resolves.
  */
 export async function runRace(container: HTMLElement, setup: RaceSetup, opts: RaceOptions): Promise<RaceOutcome> {
-    await preloadRace(setup)
+    await preloadRace(setup, opts.ghosts)
     const session = new RaceSession(container, setup, opts)
     try {
         await session.load()

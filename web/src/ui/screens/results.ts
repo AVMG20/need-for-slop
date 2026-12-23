@@ -1,5 +1,6 @@
 // After the race: the place, what it paid and why, and one click to the next one.
 import type { RaceStyle } from '../../shared/types'
+import { leaderboard } from '../event'
 import { UPGRADE_SLOTS } from '../../shared/types'
 import { countUp, fill, fmtCash, fmtNum, fmtTime, h, ordSuffix, svg } from '../dom'
 import { icon, type IconName } from '../art/icons'
@@ -16,7 +17,7 @@ import { stage } from '../stage/stage'
 import { routeArt } from '../art/route'
 
 export function resultsScreen(arg: unknown): Screen {
-    const r = arg as ResultsArg, { setup, outcome, reward, feed } = r
+    const r = arg as ResultsArg, { setup, outcome, reward, feed, rival } = r
     const t = trackMeta(setup.trackId)!, mp = setup.mode === 'mp'
     const out = !outcome.finished, place = reward?.place ?? outcome.place
     const verdict = outcome.busted ? 'Busted' : out ? 'Did not finish' : place === 1 ? 'You won' : place <= 3 ? 'Podium' : 'Finished'
@@ -37,6 +38,7 @@ export function resultsScreen(arg: unknown): Screen {
         t.type === 'circuit' ? h('div', h('dt', 'Best lap'), h('dd', fmtTime(outcome.bestLapMs))) : null,
         reward?.newRecord ? null : h('div', h('dt', 'Your record'), h('dd', fmtTime(record))),
         h('div', h('dt', 'Top speed'), h('dd', `${Math.round(outcome.style?.topKmh ?? 0)} km/h`)))
+    const gap = rival && !out ? (outcome.timeMs - rival.timeMs) / 1000 : null, versus = gap === null ? null : h('p.versus', { class: gap <= 0 ? 'beat' : '' }, icon(gap <= 0 ? 'trophy' : 'clock'), h('span', gap <= 0 ? `You beat ${rival!.name} by ${Math.abs(gap).toFixed(2)} s` : `${gap.toFixed(2)} s behind ${rival!.name}`))
     const style = styleRows(outcome.style)
     const bill = h('div.res-bill',
         h('div.line', h('span', out ? 'Showing up' : `${place}${ordSuffix(place)} place`, setup.power ? h('small.dim', ` against PR ${setup.power}`) : null), h('b', fmtCash(base))),
@@ -45,7 +47,7 @@ export function resultsScreen(arg: unknown): Screen {
         h('div.line.sum', h('span.t1', 'Earned'), total))
     const goalBox = h('div.goal')
     const standings = h('div.res-standings')
-    const card = h('div.res-card', facts, bill, reward ? goalBox : h('p.short-note', 'The server did not confirm this race, so nothing was paid.'))
+    const card = h('div.res-card', facts, versus, bill, leaderboard(t.id), reward ? goalBox : h('p.short-note', 'The server did not confirm this race, so nothing was paid.'))
 
     // ---- actions
     const next = suggestedTrack(), nextIsNew = next.id !== t.id
@@ -83,7 +85,7 @@ export function resultsScreen(arg: unknown): Screen {
                 at(1950, () => { sfx.cash(); goalBox.classList.add('go') })
                 if (reward.starUp) at(2500, () => starMoment(reward.stars, reward.bounty))
             }
-            drawGoal(goalBox, reward ? me().cash - reward.cash : me().cash)
+            drawGoal(goalBox, reward ? me().cash - reward.cash : me().cash, out || place > 1)
         },
         back() { void go(mp && store.myLobby ? 'lobby' : 'map', {}); return true },
         destroy() { timers.forEach(clearTimeout); stops.forEach(f => f()); off?.() },
@@ -102,7 +104,13 @@ function styleRows(s: RaceStyle | undefined): { icon: IconName, name: string, va
 }
 
 /** What comes next: a better car, else the next event, else the next star. */
-function drawGoal(box: HTMLElement, before: number): void {
+function drawGoal(box: HTMLElement, before: number, lost: boolean): void {
+    // lost with money for parts in your pocket: that is the way forward
+    const car0 = activeCar(), parts = UPGRADE_SLOTS.filter(s => car0.next[s] && car0.next[s]!.cost <= me().cash).length
+    if (lost && parts) {
+        fill(box, icon('tune'), h('div', h('span.t2', 'Make your car faster'), h('span.small.dim', `You can afford ${parts} ${parts === 1 ? 'upgrade' : 'upgrades'} right now.`)), h('button.btn.soft', { onclick: () => void go('garage') }, 'Upgrade'))
+        return
+    }
     // the next step up, not a car that is slower than what you have
     const top = Math.max(...me().cars.map(c => carDef(c.carId)!.maxPR))
     const car = catalog().cars.filter(c => !c.comingSoon && !owned(c.id) && c.maxPR > top).sort((a, b) => a.price - b.price)[0]

@@ -35,8 +35,9 @@ var racerNames = []string{
 	"Spark", "Glitch", "Marlowe", "Juno Jumpstart", "Cruz Control",
 }
 
-// GenerateAI picks n AI opponents whose cars land near power.
-func GenerateAI(rng *rand.Rand, power, n int) []RacerSpec {
+// GenerateAI picks n opponents for a level: cars near its power, drivers near its skill.
+func GenerateAI(rng *rand.Rand, l Level, n int) []RacerSpec {
+	power := l.Power
 	cars := carsForPower(power)
 	names := rng.Perm(len(racerNames))
 	order := rng.Perm(len(cars))
@@ -44,7 +45,7 @@ func GenerateAI(rng *rand.Rand, power, n int) []RacerSpec {
 	for i := range n {
 		def := cars[order[i%len(order)]]
 		ups := upgradesFor(rng, def, power+rng.IntN(13)-6)
-		skill := round(clamp(0.55+0.35*float64(power-MinPower)/400+(rng.Float64()-0.5)*0.1, 0.55, 0.9), 3)
+		skill := round(l.Skill+(rng.Float64()-0.5)*0.06, 3)
 		out = append(out, RacerSpec{
 			ID:    fmt.Sprintf("ai-%d", i+1),
 			Name:  racerNames[names[i%len(names)]],
@@ -135,10 +136,11 @@ func randomCosmetics(rng *rand.Rand, def *CarDef, power int) Cosmetics {
 const GridSize = 8
 
 // SoloSetup builds a solo race: the player starts towards the back of a full grid of AI.
-func SoloSetup(rng *rand.Rand, raceID string, t *TrackMeta, power int, at RaceTime, you RacerSpec) RaceSetup {
+func SoloSetup(rng *rand.Rand, raceID string, t *TrackMeta, level Level, at RaceTime, you RacerSpec) RaceSetup {
+	power := level.Power
 	const playerGrid = 5
 	you.Grid = playerGrid
-	opponents := GenerateAI(rng, power, GridSize-1)
+	opponents := GenerateAI(rng, level, GridSize-1)
 	grid := 0
 	for i := range opponents {
 		if grid == playerGrid {

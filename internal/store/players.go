@@ -42,9 +42,7 @@ func scanPlayer(row interface{ Scan(...any) error }) (*Player, error) {
 	if err := json.Unmarshal([]byte(profile), p.Profile); err != nil {
 		return nil, err
 	}
-	if p.Profile.Records == nil {
-		p.Profile.Records = map[string]int64{}
-	}
+	p.Profile.Loaded()
 	return &p, nil
 }
 

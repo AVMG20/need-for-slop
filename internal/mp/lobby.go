@@ -20,6 +20,7 @@ const (
 type event struct {
 	trackID string
 	power   int
+	level   game.Level
 	time    game.RaceTime
 	ai      int
 }
@@ -154,7 +155,8 @@ func (m *Manager) checkEvent(ctx context.Context, c *client, trackID string, pow
 	if ai < 0 || ai > MaxAI {
 		return event{}, game.RacerSpec{}, game.UserError("AI opponents must be between 0 and 7")
 	}
-	return event{trackID: t.ID, power: power, time: when, ai: ai}, p.Profile.Racer(p.ID, p.Name), nil
+	level, _ := t.Round(p.Profile.Prestige).Level(power)
+	return event{trackID: t.ID, power: power, level: level, time: when, ai: ai}, p.Profile.Racer(p.ID, p.Name), nil
 }
 
 func (m *Manager) create(ctx context.Context, c *client, msg inMsg) {
@@ -335,7 +337,7 @@ func (m *Manager) start(ctx context.Context, c *client) {
 	}
 	t, _ := game.Track(ev.trackID)
 	rng := game.NewRand()
-	ai := game.GenerateAI(rng, ev.power, min(ev.ai, MaxCars-len(humans)))
+	ai := game.GenerateAI(rng, ev.level, min(ev.ai, MaxCars-len(humans)))
 	order := rng.Perm(len(humans) + len(ai))
 	for i := range humans {
 		humans[i].Grid = order[i]

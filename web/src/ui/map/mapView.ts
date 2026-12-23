@@ -34,6 +34,9 @@ export class MapView implements View {
         void this.model.ready.then(() => stage().invalidate())
     }
 
+    /** 0 = right on top of it .. 1 = the whole bay */
+    get far01(): number { return this.cur.dist * 1.15 / this.far }
+
     setTime(t: RaceTime, instant = false): void {
         this.nightGoal = t === 'night' ? 1 : 0
         if (instant || reducedMotion()) this.night = this.nightGoal - (this.nightGoal ? .001 : -.001)
@@ -41,6 +44,7 @@ export class MapView implements View {
     }
     /** The whole bay, as large as it fits between the bar and the cards below. */
     home(): void {
+        this.model.focus = null
         const H = stage().height, W = stage().width, r = rem(), cam = this.camera.clone(), g = { ...HOME }
         const box = { l: r * 2, r: W - r * 2, t: r * 6.4, b: H - r * 4.5 }
         cam.clearViewOffset(); cam.aspect = W / H; cam.updateProjectionMatrix()
@@ -77,6 +81,7 @@ export class MapView implements View {
         const k = b ? 1 : .72
         this.goal = { x: (b?.x ?? pin[0]) * S * k, z: (b?.z ?? pin[1]) * S * k, dist: clamp(size * 1.38 / f + 40, 190, 1000), yaw: clamp(this.goal.yaw, -.25, .25), tilt: .84 }
         this.rate = 3.4
+        this.model.focus = b ? { x: b.x * S, z: b.z * S, r: Math.hypot(b.w, b.d) / 2 * S } : null
     }
     /** Bring a pin into view for keyboard and gamepad players. */
     peek(x: number, z: number): void { this.goal.x += (x * S - this.goal.x) * .35; this.goal.z += (z * S - this.goal.z) * .35; this.rate = 5 }
@@ -126,6 +131,7 @@ export class MapView implements View {
             moving = true
         }
         if (this.routes.update(dt)) moving = true
+        if (this.model.update(dt)) moving = true
         this.camera.near = Math.max(2, c.dist * .2); this.camera.far = c.dist * 3 + 1200
         this.camera.updateProjectionMatrix()
         this.place(this.camera, c)

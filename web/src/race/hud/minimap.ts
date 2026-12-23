@@ -60,6 +60,7 @@ export class Minimap {
             let [x, y] = at(c.x, c.z)
             const m = 7 * u, out = x < m || y < m || x > S - m || y > S - m
             if (out && c.kind !== 'police') continue
+            if (c.kind === 'ghost') { g.strokeStyle = '#14171c'; g.lineWidth = 5 * u; g.beginPath(); g.arc(x, y, 4.4 * u, 0, 7); g.stroke(); g.strokeStyle = c.color; g.lineWidth = 2.6 * u; g.stroke(); continue }
             x = Math.max(m, Math.min(S - m, x)); y = Math.max(m, Math.min(S - m, y))
             const flash = c.kind === 'police' && Math.floor(now / 180) % 2
             g.fillStyle = flash ? '#ff3b2f' : COLORS[c.kind as keyof typeof COLORS] ?? c.color

@@ -173,16 +173,29 @@ type UpgradeLevelInfo struct {
 	StatsAfter CarStats `json:"statsAfter"`
 }
 
+// Level is one event on a track: how fast the rivals' cars are and how well they are driven (0..1).
+type Level struct {
+	Name  string  `json:"name"`
+	Power int     `json:"power"`
+	Skill float64 `json:"skill"`
+}
+
+// Round is a track at one stage of the game.
+type Round struct {
+	MinPR  int     `json:"minPR"`
+	Levels []Level `json:"levels"`
+}
+
 type TrackMeta struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	District    string `json:"district"`
-	Type        string `json:"type"`
-	Laps        int    `json:"laps"`
-	MinPR       int    `json:"minPR"`
-	LengthM     int    `json:"lengthM"`
-	ComingSoon  bool   `json:"comingSoon"`
-	Description string `json:"description"`
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	District    string  `json:"district"`
+	Type        string  `json:"type"`
+	Laps        int     `json:"laps"`
+	Rounds      []Round `json:"rounds"` // the first time around, and after each prestige
+	LengthM     int     `json:"lengthM"`
+	ComingSoon  bool    `json:"comingSoon"`
+	Description string  `json:"description"`
 }
 
 type GemOffer struct {
@@ -208,11 +221,6 @@ type UpgradeSlotInfo struct {
 	Description string `json:"description"`
 }
 
-type PowerRules struct {
-	Step     int `json:"step"`
-	AboveOwn int `json:"aboveOwn"`
-}
-
 type RewardRules struct {
 	Places     []float64 `json:"places"`
 	MPBonus    float64   `json:"mpBonus"`
@@ -227,7 +235,6 @@ type Catalog struct {
 	Cosmetics    []CosmeticOption  `json:"cosmetics"`
 	GemOffers    []*GemOffer       `json:"gemOffers"`
 	Stars        []StarDef         `json:"stars"`
-	Power        PowerRules        `json:"power"`
 	Rewards      RewardRules       `json:"rewards"`
 }
 

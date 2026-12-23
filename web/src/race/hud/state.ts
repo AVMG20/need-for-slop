@@ -9,7 +9,7 @@ export interface HudCar {
     /** heading: forward = (-sin yaw, 0, -cos yaw) */
     yaw: number
     color: string
-    kind: 'player' | 'rival' | 'friend' | 'police'
+    kind: 'player' | 'rival' | 'friend' | 'police' | 'ghost'
     finished: boolean
 }
 
@@ -83,6 +83,8 @@ export interface HudState {
     damage: HudDamage
     cars: HudCar[]          // rivals, friends and police, for the minimap
     standings: HudStanding[]   // ordered by position
+    /** best times you race against: how far you are behind (+) or ahead (-) of each, right now */
+    ghosts: { name: string, color: string, deltaMs: number }[]
     wrongWay: boolean
     combo: HudCombo | null
     /** banked style so far, 0..10000 (RaceOutcome.style.score) */

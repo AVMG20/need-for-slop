@@ -1,5 +1,5 @@
 // Typed HTTP client for the Need for Slop server (docs/DESIGN.md "HTTP API"). Errors become toasts unless `quiet`.
-import type { Catalog, Me, Quote, RaceReward, RaceSetup, RaceTime, UpgradeSlot, CosmeticSlot } from '../shared/types'
+import type { BestTime, Catalog, GhostTime, Me, Quote, RaceReward, RaceSetup, RaceTime, UpgradeSlot, CosmeticSlot } from '../shared/types'
 
 export class ApiError extends Error {
     constructor(readonly status: number, message: string) { super(message) }
@@ -62,6 +62,9 @@ export const api = {
     cosmetic: (carId: string, slot: CosmeticSlot, value: string | number | null) => call<Me>('POST', '/api/garage/cosmetic', { carId, slot, value }),
     quote: (track: string, power: number, time: RaceTime) => call<Quote>('GET', `/api/race/quote?track=${encodeURIComponent(track)}&power=${power}&time=${time}`, undefined, { quiet: true }),
     raceStart: (trackId: string, power: number, time: RaceTime) => call<RaceSetup>('POST', '/api/race/start', { trackId, power, time }),
-    raceFinish: (b: { raceId: string, finished: boolean, place: number, timeMs: number, bestLapMs: number, damage: number, styleScore: number }) => call<RaceReward>('POST', '/api/race/finish', b),
+    raceFinish: (b: { raceId: string, finished: boolean, place: number, timeMs: number, bestLapMs: number, damage: number, styleScore: number, ghost?: string }) => call<RaceReward>('POST', '/api/race/finish', b),
+    prestige: () => call<Me>('POST', '/api/prestige', {}),
+    times: (track: string) => call<{ season: number, times: BestTime[] }>('GET', `/api/times?track=${encodeURIComponent(track)}`, undefined, { quiet: true }).then(r => r.times),
+    ghosts: (track: string) => call<{ ghosts: GhostTime[] }>('GET', `/api/ghosts?track=${encodeURIComponent(track)}`, undefined, { quiet: true }).then(r => r.ghosts),
     gemsBuy: (offerId: string, idempotencyKey: string, opts?: CallOpts) => call<{ me: Me, gems: number }>('POST', '/api/gems/buy', { offerId, idempotencyKey }, opts),
 }

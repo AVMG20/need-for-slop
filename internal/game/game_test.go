@@ -84,7 +84,7 @@ func TestNightAndStylePay(t *testing.T) {
 func TestGenerateAINearPower(t *testing.T) {
 	rng := NewRand()
 	for _, power := range []int{100, 150, 250, 380, 500, 530} {
-		ai := GenerateAI(rng, power, 7)
+		ai := GenerateAI(rng, Level{Power: power, Skill: 0.7}, 7)
 		if len(ai) != 7 {
 			t.Fatalf("got %d AI", len(ai))
 		}
@@ -97,7 +97,7 @@ func TestGenerateAINearPower(t *testing.T) {
 			if d := a.Car.PR - power; d < -10 || d > 20 {
 				t.Errorf("power %d: AI %s in %s has PR %d", power, a.Name, a.Car.CarID, a.Car.PR)
 			}
-			if *a.Skill < 0.55 || *a.Skill > 0.9 {
+			if *a.Skill < 0.67 || *a.Skill > 0.73 {
 				t.Errorf("skill %v out of range", *a.Skill)
 			}
 		}
@@ -145,5 +145,51 @@ func TestStarsNeverDrop(t *testing.T) {
 	p.Wins = 0
 	if p.UpdateStars() || p.Stars != 1 {
 		t.Fatalf("stars dropped to %d", p.Stars)
+	}
+}
+
+func TestRounds(t *testing.T) {
+	p := NewProfile()
+	for _, tr := range Get().Tracks {
+		if tr.ComingSoon {
+			continue
+		}
+		if len(tr.Rounds) != MaxPrestige+1 {
+			t.Fatalf("%s has %d rounds", tr.ID, len(tr.Rounds))
+		}
+		for _, r := range tr.Rounds {
+			if len(r.Levels) != 4 || r.Levels[1].Power != r.MinPR {
+				t.Fatalf("%s: a track opens when Medium is an even race: %+v", tr.ID, r)
+			}
+			for i, l := range r.Levels {
+				if l.Power%PowerStep != 0 || i > 0 && (l.Power <= r.Levels[i-1].Power || l.Skill <= r.Levels[i-1].Skill) {
+					t.Errorf("%s: %+v is not a step up", tr.ID, l)
+				}
+			}
+		}
+		if p.CanPrestige() {
+			t.Error("prestige before everything is completed")
+		}
+		p.ApplyRace(RaceResult{TrackID: tr.ID, Power: tr.Rounds[0].Levels[1].Power, CarPR: 300, Place: 1, Finished: true, TimeMs: 1})
+	}
+	if p.CanPrestige() || p.StartPrestige() == nil {
+		t.Error("prestige with a slow car")
+	}
+	fast := &CarState{CarID: HighEndCarID}
+	p.Cars = append(p.Cars, fast)
+	cash := p.Cash
+	if err := p.StartPrestige(); err != nil || p.Prestige != 1 || len(p.Beaten) != 0 || p.Cash != cash || len(p.Records) == 0 || len(p.Cars) != 2 {
+		t.Fatalf("prestige: %v %+v", err, p)
+	}
+	if p.CanPrestige() {
+		t.Error("there is no third round")
+	}
+	harbor, _ := Track("harbor-loop")
+	if p.CheckEvent(harbor, harbor.Rounds[0].Levels[1].Power) == nil || p.CheckEvent(harbor, harbor.Rounds[1].Levels[1].Power) != nil {
+		t.Error("a prestige player races the second round")
+	}
+	p.Cars = p.Cars[:1]
+	if p.TrackUnlocked(harbor) {
+		t.Error("tracks lock again after a prestige")
 	}
 }

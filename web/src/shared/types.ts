@@ -99,13 +99,20 @@ export interface OwnedCar {
     next: Record<UpgradeSlot, UpgradeLevelInfo | null>
 }
 
+/** One event on a track: `power` = PR of the rivals' cars, `skill` = how well they are driven. */
+export interface TrackLevel { name: string, power: number, skill: number }
+
 export interface TrackMeta {
     id: string            // matches world.ts geometry id
     name: string
     district: string
     type: 'circuit' | 'sprint'
     laps: number          // 1 for sprints
+    /** the first time around, and after each prestige */
+    rounds: { minPR: number, levels: TrackLevel[] | null }[]
+    // ---- the round the player is in, filled in by the client (shared/rounds.ts)
     minPR: number         // track unlocks when the player's best car PR >= minPR
+    levels: TrackLevel[]  // the events on it, easiest first; fixed, they never move with your car
     lengthM: number
     comingSoon: boolean
     description: string
@@ -128,8 +135,6 @@ export interface Catalog {
     cosmetics: CosmeticOption[]
     gemOffers: GemOffer[]
     stars: StarDef[]
-    /** Power selection rules for the event panel. */
-    power: { step: number, aboveOwn: number }  // selectable AI power: track.minPR … (activeCar.pr + aboveOwn), in steps
     /** payout fraction per place (index 0 = 1st), multipliers, and the most cash style can add (fraction of the win payout) */
     rewards: { places: number[], mpBonus: number, nightBonus: number, styleMax: number }
 }
@@ -145,7 +150,10 @@ export interface Me {
     cars: OwnedCar[]
     unlockedCosmetics: string[]   // gem cosmetic keys `${slot}:${value}`
     boostRacesLeft: number        // double-cash races remaining
-    trackRecords: Record<string, number>  // trackId -> best time ms
+    trackRecords: Record<string, number>  // trackId -> best time ms, this season
+    beaten: Record<string, number>        // trackId -> highest rival power beaten in this round
+    prestige: number                      // rounds finished
+    canPrestige: boolean                  // every track won on Medium or harder, and a car for the next round
 }
 
 /** Day = clean street race. Night = police heat, and a bigger payout (`rewards.nightBonus`). */
@@ -189,6 +197,8 @@ export interface RaceOutcome {
     damage: number         // 0..1 overall damage at the end (stats only)
     busted: boolean        // stopped by the police (counts as not finished)
     style: RaceStyle
+    /** the recorded drive for the ghost car, base64 (race/ghost.ts); null when not finished */
+    ghost: string | null
 }
 
 /** What the driver did besides finishing; `score` pays a small server-capped cash bonus. */
@@ -213,6 +223,19 @@ export interface RaceReward {
     newRecord: boolean
     bounty: number         // gems the hub paid for a new star level (0 while unverified)
 }
+
+/** One line of a track's leaderboard, best times of the current season. GET /api/times?track= */
+export interface BestTime {
+    place: number
+    playerId: string
+    name: string
+    timeMs: number
+    night: boolean
+    pr: number
+    car: { carId: string, cosmetics: Cosmetics }
+}
+/** A best time with its recorded drive (base64). GET /api/ghosts?track= : your own and the best of anybody else. */
+export interface GhostTime extends BestTime { data: string }
 
 export interface LobbyInfo {
     id: string

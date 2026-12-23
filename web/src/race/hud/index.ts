@@ -33,6 +33,7 @@ export class Hud implements RaceHud {
     private lap: Txt; private bar: HTMLElement
     private time: Txt; private best: Txt; private bestBox: HTMLElement
     private gaps: { root: HTMLElement, place: Txt, name: Txt, gap: Txt }[]
+    private ghosts: { root: HTMLElement, name: Txt, gap: Txt }[]
     private speed: Txt; private gear: Txt; private revs: HTMLElement[] = []; private dash: HTMLElement
     private nitro: HTMLElement; private nitroBox: HTMLElement
     private dmg: HTMLElement; private zones: Record<string, SVGElement> = {}; private tyres: SVGElement[]
@@ -55,6 +56,9 @@ export class Hud implements RaceHud {
         this.lap = new Txt(el('b', '', prog)); this.bar = el('i', '', el('span', 'hud-prog', prog))
         const list = el('div', 'hud-gaps', tl)
         this.gaps = [0, 1, 2].map(() => { const r = el('div', '', list); return { root: r, place: new Txt(el('b', '', r)), name: new Txt(el('span', '', r)), gap: new Txt(el('i', '', r)) } })
+
+        const gl = el('div', 'hud-ghosts', tl)
+        this.ghosts = [0, 1].map(() => { const r = el('div', 'none', gl); return { root: r, name: new Txt(el('span', '', r)), gap: new Txt(el('i', '', r)) } })
 
         // ---- top right: time
         const tr = el('div', 'hud-tr', play)
@@ -121,6 +125,16 @@ export class Hud implements RaceHud {
         this.time.set(clock(s.raceTimeMs, 1))
         if (!this.opts.sprint && this.best.set(s.bestLapMs > 0 && s.lapTimesMs.length ? `Best lap ${clock(s.bestLapMs)}` : '')) this.bestBox.classList.toggle('on', s.lapTimesMs.length > 0)
         this.drawGaps(s)
+        this.ghosts.forEach((g, i) => {
+            const o = s.ghosts[i]
+            const look = !o ? 'none' : o.deltaMs < 0 ? 'ahead' : ''
+            if (this.memo.changed('gh' + i, look)) g.root.className = look
+            if (!o) return
+            if (this.memo.changed('gc' + i, o.color)) g.root.style.setProperty('--ghost', o.color)
+            g.name.set(o.name)
+            const d = o.deltaMs / 1000
+            g.gap.set(`${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(1)}`)
+        })
 
         // ---- dash
         this.speed.set(String(Math.max(0, Math.round(s.speedKmh))))

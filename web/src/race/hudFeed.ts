@@ -3,10 +3,11 @@ import type { FinishInfo, HudState } from './hud/state'
 import type { RaceSim, Racer } from './sim'
 import { clamp } from './track'
 import type { CarView } from './carView'
+import { ghostColor, type GhostCar } from './ghost'
 
 const kindOf = (r: Racer) => r.cop ? 'police' : r.kind === 'player' ? 'player' : r.spec.isAI ? 'rival' : 'friend'
 
-export function hudState(sim: RaceSim, phase: HudState['phase'], views: Map<Racer, CarView>, bestLapMs: number): HudState {
+export function hudState(sim: RaceSim, phase: HudState['phase'], views: Map<Racer, CarView>, bestLapMs: number, ghosts: GhostCar[]): HudState {
     const p = sim.player, v = p.veh, rank = sim.ranking(), t = sim.track, laps = sim.setup.laps
     const pace = Math.max(15, v.speed)
     const racing = phase === 'race' || phase === 'finished'
@@ -24,8 +25,9 @@ export function hudState(sim: RaceSim, phase: HudState['phase'], views: Map<Race
         damage: { front: v.damage.front, rear: v.damage.rear, left: v.damage.left, right: v.damage.right, engine: v.damage.engine, tyres: [...v.damage.tyres] },
         cars: sim.all.filter(r => !r.cop || (r.cop.mode !== 'off' && Math.abs(r.veh.raceDist - v.raceDist) < 450)).map(r => ({
             id: r.spec.id, x: r.veh.pos.x, z: r.veh.pos.z, yaw: r.veh.yaw, color: '#' + (views.get(r)?.paint.getHexString() ?? 'ffffff'),
-            kind: kindOf(r), finished: r.finished,
-        })),
+            kind: kindOf(r) as HudState['cars'][number]['kind'], finished: r.finished,
+        })).concat(ghosts.map(g => ({ id: g.info.id, x: g.model.group.position.x, z: g.model.group.position.z, yaw: 0, color: ghostColor(g.info), kind: 'ghost', finished: !g.model.group.visible }))),
+        ghosts: phase === 'race' && sim.raceMs > 2500 ? ghosts.map(g => ({ name: g.info.mine ? g.info.record ? 'Your record' : 'Your best' : g.info.name, color: ghostColor(g.info), deltaMs: sim.raceMs - g.drive.timeAt(v.raceDist) })) : [],
         standings: rank.map(r => ({
             id: r.spec.id, name: r.spec.name, isPlayer: r === p, finished: r.finished, wrecked: r.veh.wreckT > 0, out: r.out,
             gapMs: r === p ? 0 : r.out ? null : r.finished && p.finished ? r.finishMs - p.finishMs : (v.raceDist - r.veh.raceDist) / pace * 1000,

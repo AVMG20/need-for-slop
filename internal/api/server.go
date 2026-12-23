@@ -92,6 +92,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/race/quote", s.auth(s.quote))
 	mux.HandleFunc("POST /api/race/start", s.auth(s.raceStart))
 	mux.HandleFunc("POST /api/race/finish", s.auth(s.raceFinish))
+	mux.HandleFunc("POST /api/prestige", s.auth(s.prestige))
+	mux.HandleFunc("GET /api/times", s.auth(s.times))
+	mux.HandleFunc("GET /api/ghosts", s.auth(s.ghosts))
 	mux.HandleFunc("POST /api/gems/buy", s.auth(s.gemsBuy))
 	mux.HandleFunc("GET /ws", s.auth(func(w http.ResponseWriter, r *http.Request, p *store.Player) {
 		s.MP.Serve(w, r, p.ID, p.Name)
@@ -159,8 +162,10 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-func decode(w http.ResponseWriter, r *http.Request, v any) bool {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+func decode(w http.ResponseWriter, r *http.Request, v any) bool { return decodeMax(w, r, v, 64<<10) }
+
+func decodeMax(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	if err := dec.Decode(v); err != nil {
 		writeError(w, http.StatusBadRequest, "Invalid JSON body")
 		return false

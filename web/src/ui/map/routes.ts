@@ -49,10 +49,11 @@ export class Routes {
             // the race's colour in a white casing; lit: arrows running along it
             fragmentShader: `varying vec2 v; varying float vK; uniform vec3 c; uniform float l, t, n, o, q;
                 void main(){ float e = abs(v.y), aa = fwidth(v.y);
-                    vec3 col = mix(c, vec3(1.), smoothstep(.70 - aa * .5, .70 + aa * .5, e));
+                    vec3 lc = mix(mix(vec3(dot(c, vec3(.33))), c, .35), c, max(q, l));
+                    vec3 col = mix(lc, vec3(1.), smoothstep(.70 - aa * .5, .70 + aa * .5, e));
                     float a = fract((v.x / vK - e * 17. * .9) / 130. - t);
                     col = mix(col, vec3(1.), l * step(a, .13) * step(e, .6));
-                    gl_FragColor = vec4(col * (1. - .14 * n * (1. - l)), (1. - smoothstep(1. - aa, 1., e)) * mix(mix(.62, 1., q), 1., l) * o); }`,
+                    gl_FragColor = vec4(col * (1. - .14 * n * (1. - l)), (1. - smoothstep(1. - aa, 1., e)) * mix(mix(.55, 1., q), 1., l) * o); }`,
         })
         const mesh = new THREE.Mesh(g, mat), extra = new THREE.Group()
         mesh.renderOrder = 4; mesh.visible = false; extra.visible = false
@@ -65,7 +66,7 @@ export class Routes {
         // the race stays readable where tall buildings stand in front of it
         const gm = mat.clone()
         gm.depthTest = false
-        gm.uniforms = { ...mat.uniforms, o: { value: .32 } }
+        gm.uniforms = { ...mat.uniforms, o: { value: .7 } }
         const ghost = new THREE.Mesh(g, gm)
         ghost.renderOrder = 5; ghost.visible = false
         for (const m of [mesh, ghost]) m.frustumCulled = false
@@ -79,7 +80,7 @@ export class Routes {
         for (const [id, r] of this.routes) {
             const on = id === selected
             r.target = on ? 1 : 0; r.mat.uniforms.q.value = open.has(id) ? 1 : 0
-            r.mesh.visible = on || !selected; r.extra.visible = r.ghost.visible = on
+            r.mesh.visible = on || !selected; r.extra.visible = on; r.ghost.visible = on || !selected && open.has(id)
         }
     }
     setNight(k: number): void { for (const r of this.routes.values()) r.mat.uniforms.n.value = k }

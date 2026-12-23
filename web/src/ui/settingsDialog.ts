@@ -26,6 +26,9 @@ export function openSettings(): void {
                 h('div.set-row', h('span.t2', 'Graphics'),
                     seg([{ id: 'high', label: 'High' }, { id: 'low', label: 'Fast' }], settings.quality, q => updateSettings({ quality: q }))),
                 h('p.small.dim', 'High has sharper edges, softer light and longer shadows. Choose Fast when the game stutters.'),
+                h('div.set-row', h('span.t2', 'Ghost cars'),
+                    seg([{ id: 'on', label: 'On' }, { id: 'off', label: 'Off' }], settings.ghosts ? 'on' : 'off', g => updateSettings({ ghosts: g === 'on' }))),
+                h('p.small.dim', 'Race against your own best time and the best of the other players. You drive right through them.'),
                 volume('Effects', 'volume', 'sfx'), volume('Music', 'music', 'music')),
             h('div.set-col', h('h3.t1', 'Controls'), controlsTable())),
     })

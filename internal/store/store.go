@@ -104,6 +104,19 @@ var migrations = []string{
 		refunded INTEGER NOT NULL DEFAULT 0
 	);`,
 	`ALTER TABLE races ADD COLUMN time TEXT NOT NULL DEFAULT 'day'`,
+	`CREATE TABLE best_times (
+		player_id TEXT NOT NULL REFERENCES players(id),
+		track_id TEXT NOT NULL,
+		season INTEGER NOT NULL,
+		time_ms INTEGER NOT NULL,
+		time_of_day TEXT NOT NULL,
+		car_pr INTEGER NOT NULL,
+		car TEXT NOT NULL,
+		ghost BLOB,
+		set_at INTEGER NOT NULL,
+		PRIMARY KEY (player_id, track_id, season)
+	);
+	CREATE INDEX best_times_track ON best_times(track_id, season, time_ms);`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

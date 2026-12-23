@@ -12,7 +12,8 @@ type milestone struct {
 	what       string
 }
 
-// simulate plays a sensible player: races at their best car's PR (rounded down to the power step), wins 6 of
+// simulate plays a sensible player: takes the hardest unbeaten event their best car is a match for, or else the best paying
+// one, goes on to the next round as soon as possible, wins 6 of
 // every 10 races and finishes 2nd or 3rd otherwise, and after each race spends greedily on the move with the
 // best PR per dollar. Buying a car counts as its whole path (price + all upgrades) towards its max PR.
 func simulate(at RaceTime, style int) (milestones []milestone, p *Profile, maxStall int) {
@@ -26,7 +27,7 @@ func simulate(at RaceTime, style int) (milestones []milestone, p *Profile, maxSt
 		for _, t := range Get().Tracks {
 			if !unlocked[t.ID] && p.TrackUnlocked(t) {
 				unlocked[t.ID] = true
-				note(race, fmt.Sprintf("unlock %s (minPR %d)", t.ID, t.MinPR))
+				note(race, fmt.Sprintf("unlock %s, round %d", t.ID, p.Prestige+1))
 			}
 		}
 	}
@@ -35,8 +36,20 @@ func simulate(at RaceTime, style int) (milestones []milestone, p *Profile, maxSt
 	for race := 1; race <= 1000; race++ {
 		raceBest(p)
 		pr := p.ActivePR()
-		power := max(MinPower, pr/PowerStep*PowerStep)
-		p.ApplyRace(RaceResult{TrackID: "harbor-loop", Power: power, CarPR: pr, Place: places[(race-1)%len(places)], Finished: true, TimeMs: 1, Time: at, Style: style})
+		var track string
+		power, fresh := 0, false
+		for _, t := range Get().Tracks {
+			if !p.TrackUnlocked(t) {
+				continue
+			}
+			for _, l := range t.Round(p.Prestige).Levels[1:] {
+				isNew := l.Power > p.Beaten[t.ID]
+				if l.Power <= pr+5 && (isNew && !fresh || isNew == fresh && l.Power > power) {
+					track, power, fresh = t.ID, l.Power, isNew
+				}
+			}
+		}
+		p.ApplyRace(RaceResult{TrackID: track, Power: power, CarPR: pr, Place: places[(race-1)%len(places)], Finished: true, TimeMs: 1, Time: at, Style: style})
 		bought := shop(p)
 		for _, what := range bought {
 			note(race, what)
@@ -47,6 +60,11 @@ func simulate(at RaceTime, style int) (milestones []milestone, p *Profile, maxSt
 		maxStall = max(maxStall, p.Wins-lastGain)
 		if p.UpdateStars() {
 			note(race, fmt.Sprintf("star %d", p.Stars))
+		}
+		if p.CanPrestige() {
+			_ = p.StartPrestige()
+			unlocked = map[string]bool{}
+			note(race, "prestige")
 		}
 		checkUnlocks(race)
 		if high := p.Car(HighEndCarID); high != nil && high.Upgrades.Maxed() {
@@ -151,8 +169,8 @@ func TestBalance(t *testing.T) {
 	if w := at("buy " + HighEndCarID); w < last.wins*2/5 || w > last.wins*4/5 {
 		t.Errorf("high-end car bought after %d wins, want within 40..80%% of %d", w, last.wins)
 	}
-	if at("unlock summit-pass") < at("buy "+HighEndCarID) {
-		t.Error("the top track unlocked before the high-end car")
+	if w := at("prestige"); w < last.wins/3 || w > last.wins*2/3 {
+		t.Errorf("prestige after %d wins, want around the middle of %d", w, last.wins)
 	}
 	if w := at("unlock foundry-circuit"); w > 8 {
 		t.Errorf("second-tier track unlocked after %d wins, want ≤ 8", w)

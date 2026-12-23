@@ -22,7 +22,7 @@ func (s *Server) quote(w http.ResponseWriter, r *http.Request, p *store.Player) 
 		return
 	}
 	power, err := strconv.Atoi(r.URL.Query().Get("power"))
-	if err != nil || power < game.MinPower || power > 1000 || power%game.PowerStep != 0 {
+	if err != nil || power < 0 || power > 1000 || power%game.PowerStep != 0 {
 		writeError(w, http.StatusBadRequest, "Invalid power")
 		return
 	}
@@ -59,7 +59,8 @@ func (s *Server) raceStart(w http.ResponseWriter, r *http.Request, p *store.Play
 		return
 	}
 	you := p.Profile.Racer(p.ID, p.Name)
-	setup := game.SoloSetup(game.NewRand(), game.NewID(8), t, body.Power, at, you)
+	level, _ := t.Round(p.Profile.Prestige).Level(body.Power)
+	setup := game.SoloSetup(game.NewRand(), game.NewID(8), t, level, at, you)
 	err = s.store.CreateRaces(r.Context(), []store.Race{{
 		ID: setup.RaceID, PlayerID: p.ID, TrackID: t.ID, Mode: "solo", Time: at, Power: body.Power, Laps: t.Laps,
 		CarPR: you.Car.PR, Racers: 1 + len(setup.Opponents),
@@ -90,8 +91,9 @@ func (s *Server) raceFinish(w http.ResponseWriter, r *http.Request, p *store.Pla
 		TimeMs     int64  `json:"timeMs"`
 		StyleScore int    `json:"styleScore"`
 		Finished   *bool  `json:"finished"`
+		Ghost      []byte `json:"ghost"` // the recorded drive, sent when it could be a new record
 	}
-	if !decode(w, r, &body) {
+	if !decodeMax(w, r, &body, maxFinishBody) {
 		return
 	}
 	finished := (body.Finished == nil || *body.Finished) && body.TimeMs > 0
@@ -137,6 +139,16 @@ func (s *Server) raceFinish(w http.ResponseWriter, r *http.Request, p *store.Pla
 			TimeMs: body.TimeMs, MP: race.Mode == "mp", Time: race.Time, Style: body.StyleScore, Unpaid: unpaid,
 		})
 		reward = raceReward{Place: place, Cash: pay.Cash, StyleCash: pay.Style, TotalCash: pr.Cash, Wins: pr.Wins, NewRecord: pay.NewRecord}
+		if pay.NewRecord {
+			if len(body.Ghost) == 0 || len(body.Ghost) > maxGhost {
+				body.Ghost = nil
+			}
+			car, _ := pr.Active()
+			best := store.BestTime{TimeMs: body.TimeMs, RaceTime: race.Time, PR: race.CarPR, Car: store.TimeCar{CarID: car.CarID, Cosmetics: car.Cosmetics}}
+			if err := tx.SaveTime(race.TrackID, best, body.Ghost); err != nil {
+				return err
+			}
+		}
 		return tx.FinishRace(race.ID, place, pay.Cash, body.TimeMs)
 	})
 	if err != nil {

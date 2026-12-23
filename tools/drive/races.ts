@@ -26,14 +26,13 @@ for (const meta of cat.tracks.filter(t => !t.comingSoon && (trackArg === 'all' |
     const geo = TRACKS.find(t => t.id === meta.id)
     if (!geo || geo.points.length < 3) { console.log('no geometry for', meta.id); continue }
     const track = getTrack(geo)
-    for (const power of [meta.minPR, Math.min(500, meta.minPR + 90)]) {
+    for (const { power, skill } of [meta.levels[1], meta.levels[3]]) {
         const agg = { win: 0, place: 0, time: 0, spread: 0, gap2: 0, resets: 0, offroad: 0, dnf: 0, wrecks: 0, dmg: 0, nitro: 0, drift: 0, passes: 0, blown: 0, busted: 0, top: 0, chase: 0, cpu: 0, style: 0 }
         for (let seed = 1; seed <= seeds; seed++) {
-            const skill = 0.55 + 0.35 * (power - 100) / 400
             const setup: RaceSetup = {
                 raceId: 'x', trackId: geo.id, laps: meta.laps, power, mode: 'solo', time: heat ? 'night' : 'day', heat, seed,
                 you: racer('me', power, 7, seed), remotes: [],
-                opponents: Array.from({ length: 7 }, (_, i) => racer(`ai-${i + 1}`, power, i, seed + i, Math.min(0.9, skill + (((seed * 7 + i * 3) % 10) / 10 - 0.5) * 0.1))),
+                opponents: Array.from({ length: 7 }, (_, i) => racer(`ai-${i + 1}`, power, i, seed + i, skill + (((seed * 7 + i * 3) % 10) / 10 - 0.5) * 0.06)),
             }
             const sim = new RaceSim(setup, track, { host: true, playerId: 'me', autodrive: ref })
             // a clean, experienced driver: no mistakes, no temper

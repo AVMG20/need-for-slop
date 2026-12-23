@@ -37,6 +37,9 @@ type me struct {
 	UnlockedCosmetics []string         `json:"unlockedCosmetics"`
 	BoostRacesLeft    int              `json:"boostRacesLeft"`
 	TrackRecords      map[string]int64 `json:"trackRecords"`
+	Beaten            map[string]int   `json:"beaten"`
+	Prestige          int              `json:"prestige"`
+	CanPrestige       bool             `json:"canPrestige"`
 }
 
 func buildMe(p *store.Player) me {
@@ -44,7 +47,7 @@ func buildMe(p *store.Player) me {
 	m := me{
 		Player: mePlayer{ID: p.ID, Name: p.Name, Image: p.Image, Title: p.Title, Gems: p.Gems},
 		Cash:   pr.Cash, Wins: pr.Wins, Races: pr.Races, Stars: pr.Stars, BestPR: pr.BestPR(), ActiveCarID: pr.ActiveCar,
-		UnlockedCosmetics: pr.Unlocked, BoostRacesLeft: pr.BoostLeft, TrackRecords: pr.Records,
+		UnlockedCosmetics: pr.Unlocked, BoostRacesLeft: pr.BoostLeft, TrackRecords: pr.Records, Beaten: pr.Beaten, Prestige: pr.Prestige, CanPrestige: pr.CanPrestige(),
 	}
 	for _, cs := range pr.Cars {
 		def, _ := game.Car(cs.CarID)
@@ -57,6 +60,10 @@ func buildMe(p *store.Player) me {
 		m.Cars = append(m.Cars, oc)
 	}
 	return m
+}
+
+func (s *Server) prestige(w http.ResponseWriter, r *http.Request, p *store.Player) {
+	s.mutate(w, r, p, (*game.Profile).StartPrestige)
 }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request, p *store.Player) {

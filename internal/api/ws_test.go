@@ -93,14 +93,14 @@ func TestMultiplayerFlow(t *testing.T) {
 	}
 	ben.send(map[string]any{"t": "lobby.join", "lobbyId": lobby.ID})
 	ben.expect("lobby")
-	ben.send(map[string]any{"t": "lobby.set", "power": 110})
+	ben.send(map[string]any{"t": "lobby.set", "power": 120})
 	if msg := field[string](t, ben.expect("error"), "message"); !strings.Contains(msg, "host") {
 		t.Fatalf("guest changed the lobby: %q", msg)
 	}
-	ann.send(map[string]any{"t": "lobby.set", "time": "night", "power": 110})
+	ann.send(map[string]any{"t": "lobby.set", "time": "night", "power": 120})
 	for {
 		l := field[mp.LobbyInfo](t, ben.expect("lobby"), "lobby")
-		if l.Time == game.Night && l.Power == 110 && l.TrackID == "harbor-loop" && l.AI == 2 {
+		if l.Time == game.Night && l.Power == 120 && l.TrackID == "harbor-loop" && l.AI == 2 {
 			break
 		}
 	}
@@ -173,7 +173,7 @@ func TestMultiplayerFlow(t *testing.T) {
 	benHTTP.must("POST", "/api/dev/login", map[string]any{"name": "Ben"}, nil)
 	var reward raceReward
 	benHTTP.must("POST", "/api/race/finish", map[string]any{"raceId": sb.RaceID, "place": 1, "timeMs": 160_000}, &reward)
-	want2 := game.Payout(110, 2, game.PayoutOpts{CarPR: sb.You.Car.PR, MP: true, Time: game.Night})
+	want2 := game.Payout(120, 2, game.PayoutOpts{CarPR: sb.You.Car.PR, MP: true, Time: game.Night})
 	if reward.Place != 2 || reward.Cash != want2 {
 		t.Fatalf("mp reward %+v, want place 2 cash %d", reward, want2)
 	}

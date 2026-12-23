@@ -22,6 +22,7 @@
 .results .res-place { opacity: 0; transform: scale(1.7); transform-origin: 20% 60%; } .results.go .res-place { opacity: 1; transform: none; transition: transform .34s cubic-bezier(.3, 1.4, .5, 1), opacity .1s; }
 .results .res-what, .results .medal { opacity: 0; } .results .medal { transform: translateY(-3rem) rotate(-14deg); } .results.go .res-what { opacity: 1; transition: opacity .3s .25s; } .results.go .medal { opacity: 1; transform: none; transition: transform .55s var(--land) .4s, opacity .15s .4s; }
 .res-card { flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 1.125rem; padding: 1.5rem 1.75rem 1rem; }
+.versus { display: flex; align-items: center; gap: .5rem; margin-top: -.375rem; font-stretch: var(--w-narrow); font-weight: 680; color: var(--dim); } .versus.beat { color: var(--money); }
 .res-actions { padding: 0 1.75rem 1.5rem; display: grid; gap: .5rem; }
 .res-facts { margin: 0; display: flex; justify-content: space-between; gap: 1rem; } .res-facts dt { display: flex; align-items: center; gap: .5rem; color: var(--dim); font-size: .9375rem; } .res-facts dd { margin: 0; font-stretch: var(--w-tight); font-weight: 780; font-size: 1.75rem; line-height: 1.1; white-space: nowrap; } .res-facts .tag { font-size: .8125rem; height: 1.4em; }
 .res-bill { border-top: 1px solid var(--line); }

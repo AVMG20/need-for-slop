@@ -123,9 +123,12 @@ districtAt(x, z): District | null
   eases the car to 15-35 degrees over more than half a second; steering and throttle hold the angle, and it differs per
   car. Countersteer help keeps it forgiving. A slide you steer into on the throttle pulls the car a bit further round
   than steering alone and costs some speed: the tool for corners you arrive at too fast. No exit boost; drifting fills nitro.
-- **Rivals** drive and use nitro like people do, and are balanced against real players (`tools/drive/people.ts`, calibrated
-  on times from the live game). With a stock car the first races are usually lost, unless you are really good; about 20 PR
-  more than the rivals wins them. They adapt a little to your pace, less in the first events than later on.
+- **Rivals** drive and use nitro like people do and hardly adapt to you, so upgrades decide races. Every map has four fixed
+  events, Easy to Brutal (`Rounds` in `internal/game/tracks.go`): faster cars and better drivers. In a car just as good a
+  strong player wins about 90, 50, 20 and 10% of them; 25 PR more turns most of those around. You outgrow a map.
+- **Rounds and prestige**: round 1 runs from PR 100 to about 300. With every map won on Medium or harder and a car of PR 300
+  you can prestige: all maps lock again and come back for PR 300 to 500, with bigger prizes. Everything you own stays. More
+  rounds can follow when there are faster cars.
 - **Chase camera** follows the direction of travel, never the nose or the steering: in a slide the car turns in the
   picture, the picture stays calm.
 - **Nitro** fills from drifting, slipstream, near misses, air and takedowns, slowly by itself.
@@ -136,6 +139,10 @@ districtAt(x, z): District | null
   Roadblocks always leave a fair gap. Busted only after really standing still next to them for several seconds.
 - **Damage**: zones, engine, four tyres. Scrapes, dents, panels coming loose and flying off, smoke, blown tyres; the car
   gets slower and harder to drive, but always reaches the finish.
+- **Best times and ghosts**: every track has a top 5, and your own best and the best of the other players drive along as
+  see-through cars with the paint they had then, without collisions. Both belong to a season (`TimesSeason` in
+  `internal/game/season.go`). A change that makes cars faster needs a new season, one that makes races slower does not;
+  `bun tools/drive/pace.ts` tells which. Recordings are 10 samples a second, format in `web/src/race/ghost.ts`.
 - **Style**: drift, air, near misses, takedowns, slipstream add up to a style score that pays a small capped bonus.
 - **Track variety**: wide and narrow, dirt and gravel, different barriers, breakable props, jumps, shortcuts. Harbor Loop,
   the first race, stays small and plain.
@@ -186,7 +193,10 @@ Errors: `{ "error": "human readable message" }` with 4xx/5xx.
 | `POST /api/garage/cosmetic` | `{ carId, slot, value }` | `Me` (pays cash once per car+option; gem options need the unlock) |
 | `GET /api/race/quote?track=&power=&time=` | | `Quote` |
 | `POST /api/race/start` | `{ trackId, power, time }` | `RaceSetup` (solo; server picks 7 AI with CSPRNG) |
-| `POST /api/race/finish` | `{ raceId, finished, place, timeMs, bestLapMs, damage, styleScore }` | `RaceReward` (once per raceId; MP uses the server's standings for place) |
+| `POST /api/race/finish` | `{ raceId, finished, place, timeMs, bestLapMs, damage, styleScore, ghost? }` | `RaceReward` (once per raceId; MP uses the server's standings for place). `ghost` = the recorded drive, base64, kept when it is a new best time |
+| `POST /api/prestige` | `{}` | `Me`, in the next round |
+| `GET /api/times?track=` | | `{ season, times: BestTime[] }`: the top 5, plus yourself when further down |
+| `GET /api/ghosts?track=` | | `{ ghosts: GhostTime[] }`: your own best and the best of anybody else |
 | `POST /api/gems/buy` | `{ offerId, idempotencyKey }` | `{ me: Me, gems: number }` (400 `Not enough gems` passed through) |
 
 ## WebSocket `/ws` (session cookie; JSON messages `{ t, ... }`)

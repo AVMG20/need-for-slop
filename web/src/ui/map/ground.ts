@@ -6,8 +6,8 @@ export const S = .1                       // map model units per meter
 export const EDGE = WORLD_HALF + 60       // the model ends a little outside the world
 
 /** Landscape colours; `countryAt` says how much of each is at a place. */
-const LANDSCAPE: Record<Country, string> = { canyon: '#dd9560', mountain: '#a5b48d', desert: '#e6c788', forest: '#84b16a', hills: '#a3c77d', coast: '#d3da97' }
-const GRASS = '#aecb86', GRASS_LIGHT = '#bad490', PAVED = '#ddd3c1', PAVED_GREEN = '#c9d5a2'
+const LANDSCAPE: Record<Country, string> = { canyon: '#d59a70', mountain: '#aab69a', desert: '#e0c998', forest: '#8fb27a', hills: '#a9c48c', coast: '#cdd3a0' }
+const GRASS = '#b0c792', GRASS_LIGHT = '#b7cc99', PAVED = '#d9d3c6', PAVED_GREEN = '#c6cfac'
 
 type Ctx = CanvasRenderingContext2D
 function canvas(size: number): [HTMLCanvasElement, Ctx] {
@@ -102,12 +102,11 @@ export function paintLand(size: number): { map: THREE.Texture, lights: THREE.Tex
     lg.fillStyle = '#000'; lg.fillRect(-EDGE, -EDGE, EDGE * 2, EDGE * 2)
     const order = ['dirt', 'rural', 'mountain', 'street', 'avenue', 'highway']
     const roads = [...ROADS].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
-    for (const r of roads) { shape(g, r.points, false); g.strokeStyle = r.kind === 'dirt' ? '#b98a56' : r.kind === 'street' || r.kind === 'avenue' ? '#efe8d8' : '#8f9a76'; g.lineWidth = r.width + (r.kind === 'dirt' ? 4 : 13); g.stroke() }
+    for (const r of roads) { shape(g, r.points, false); g.strokeStyle = r.kind === 'dirt' ? '#b98a56' : r.kind === 'street' || r.kind === 'avenue' ? '#e4decf' : '#9aa585'; g.lineWidth = r.width + (r.kind === 'dirt' ? 4 : 13); g.stroke() }
     for (const r of roads) {
-        shape(g, r.points, false); g.strokeStyle = r.kind === 'dirt' ? '#cfa06a' : '#6a6e7a'; g.lineWidth = r.width + 2; g.stroke()
-        shape(lg, r.points, false); lg.strokeStyle = r.kind === 'dirt' ? '#1c1206' : r.kind === 'highway' ? '#ffb45e' : r.kind === 'avenue' ? '#d98f45' : '#7a4e26'; lg.lineWidth = r.width; lg.stroke()
+        shape(g, r.points, false); g.strokeStyle = r.kind === 'dirt' ? '#cfa06a' : '#8b8f98'; g.lineWidth = r.width + 2; g.stroke()
+        shape(lg, r.points, false); lg.strokeStyle = r.kind === 'dirt' ? '#1c1206' : r.kind === 'highway' ? '#d9954c' : r.kind === 'avenue' ? '#8d5f35' : '#33230f'; lg.lineWidth = r.width; lg.stroke()
     }
-    for (const r of roads) if (r.kind === 'highway' || r.kind === 'avenue') { shape(g, r.points, false); g.setLineDash([22, 26]); g.lineCap = 'butt'; g.strokeStyle = '#efe9dc'; g.lineWidth = 2.4; g.stroke(); g.setLineDash([]); g.lineCap = 'round' }
     return { map: texture(c), lights: texture(lc) }
 }
 

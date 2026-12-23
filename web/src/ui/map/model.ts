@@ -2,19 +2,25 @@
 import * as THREE from 'three'
 import type { RaceTime } from '../../shared/types'
 import { countryAt, getLots, heightAt, LAND, ROADS, type LotKind } from '../../shared/world'
-import { defaultLook, toonMaterial } from '../../race/look'
+import { defaultLook, toonMaterial, type ToonGlsl } from '../../race/look'
 import { settings } from '../settings'
 import { landmarks } from './landmarks'
 import { EDGE, inside, Mask, paintLand, paintSea, S } from './ground'
 
 const rand = (seed: number) => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), seed | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
 
-/** One look per kind of building; neighbours share a colour so the city reads as areas, not as confetti. */
+/** Buildings are quiet blocks in a few light tones: the races are what should stand out. Neighbours share a colour. */
 const WALLS: Record<Exclude<LotKind, 'park'>, number[]> = {
-    tower: [0x7fb0c8, 0x93bfd0, 0x6a9fbb, 0xe9dcc4], office: [0xdbe3e4, 0xcbd8dc, 0xe8e6dc], apartment: [0xf3e2c4, 0xefd8b0, 0xf6ead4], shop: [0xf0c27a, 0x8dbfb2, 0xf3d49a],
-    townhouse: [0xc9805f, 0xd08f6c], house: [0xf8f1e2, 0xf3e4cc], warehouse: [0xdfe4e3, 0xa9bfca, 0xe9dcc0], factory: [0xb3694c, 0xa65f45],
+    tower: [0xa9bcc6, 0xb7c6cd, 0xc6cfd1], office: [0xd3d8d6, 0xc9d1d2], apartment: [0xe3dccb, 0xdcd5c5], shop: [0xe0d8c4, 0xd6d3c6],
+    townhouse: [0xdcd0bd, 0xd5c9b7], house: [0xe6dfd0, 0xe0d9ca], warehouse: [0xd0d5d4, 0xc3ccce], factory: [0xc2a595, 0xb99d8e],
 }
-const ROOFS = [0xcb5f42, 0xbf5a3e, 0xc87350]
+const ROOFS = [0xc9a893, 0xc4a28e, 0xcdb09c]
+/** Shared by everything on the model: away from the picked race colours fade and darken. */
+const FOCUS = { uFocus: { value: new THREE.Vector4(0, 0, 1, 0) } }
+const focusGlsl = (key: string): ToonGlsl => ({
+    key, uniforms: FOCUS, parsFragment: 'uniform vec4 uFocus;',
+    final: 'float fo = uFocus.w * smoothstep(1., 1.75, distance(vWorld.xz, uFocus.xy) / uFocus.z); outgoingLight = mix(outgoingLight, vec3(dot(outgoingLight, vec3(.3, .55, .15))) * vec3(.42, .47, .55), fo * .72);',
+})
 
 export class MapModel {
     readonly scene = new THREE.Scene()
@@ -29,7 +35,7 @@ export class MapModel {
 
     constructor() {
         const look = defaultLook()
-        look.ink.strength = .34; look.ink.fade = 1200
+        look.ink.strength = .2; look.ink.fade = 1200
         look.grade.bloom = .18
         this.scene.userData.look = look
         this.sun.castShadow = true
@@ -42,6 +48,17 @@ export class MapModel {
         this.scene.add(this.sun, this.sun.target, this.sky)
         this.setNight(0)
         this.ready = this.build()
+    }
+
+    /** The race everything else makes room for (model units), null = none. */
+    focus: { x: number, z: number, r: number } | null = null
+    /** Returns true while the light around the picked race still changes. */
+    update(dt: number): boolean {
+        const u = FOCUS.uFocus.value, goal = this.focus ? 1 : 0
+        if (this.focus) u.set(this.focus.x, this.focus.z, this.focus.r, u.w)
+        if (Math.abs(goal - u.w) < .004) { u.w = goal; return false }
+        u.w += (goal - u.w) * (1 - Math.exp(-dt * 5))
+        return true
     }
 
     /** Ground height of the drawn terrain in model units: what you see is what pins and routes stand on. */
@@ -65,7 +82,7 @@ export class MapModel {
         this.sun.position.copy(look.sunDir).multiplyScalar(700)
         this.sun.color.copy(mix(0xffefd0, 0x8ea6ea)); this.sun.intensity = 2.9 - 1.95 * k
         this.sky.color.copy(mix(0xb9cff5, 0x4a61a6)); this.sky.groundColor.copy(mix(0xb09a86, 0x2b3054)); this.sky.intensity = 1.75 - .75 * k
-        if (this.landMat) this.landMat.emissiveIntensity = k * 1.15
+        if (this.landMat) this.landMat.emissiveIntensity = k * .55
     }
 
     private async build(): Promise<void> {
@@ -85,10 +102,11 @@ export class MapModel {
         }
         const g = new THREE.BufferGeometry()
         g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals()
+        const focus = focusGlsl('')
         this.landMat = toonMaterial({
             map: tex.map, emissive: 0xffffff, emissiveMap: tex.lights, emissiveIntensity: 0, ink: 0, soft: .12, lamp: 0,
             glsl: {
-                key: 'mapland', uniforms: { uK: this.night }, parsFragment: 'uniform float uK; varying vec3 vN2;', parsVertex: 'varying vec3 vN2;', vertex: 'vN2 = normal;',
+                key: 'mapland', final: focus.final, uniforms: { uK: this.night, ...FOCUS }, parsFragment: 'uniform float uK; varying vec3 vN2;' + focus.parsFragment, parsVertex: 'varying vec3 vN2;', vertex: 'vN2 = normal;',
                 // steep ground shows rock, high ground goes pale, thin contour lines every 25 m
                 albedo: `float hy = vWorld.y, st = 1. - normalize(vN2).y;
                     vec3 rock = diffuseColor.rgb * vec3(.66, .52, .54);
@@ -145,15 +163,16 @@ export class MapModel {
     }
 
     private buildings(): void {
+        const focus = focusGlsl('maproof')
         const lots = getLots().filter(l => l.h > 0), r = rand(5)
         const box = new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0)
         const gable = new THREE.BufferGeometry()
         const a = [-.5, 0, .5], b = [.5, 0, .5], c = [.5, 0, -.5], d = [-.5, 0, -.5], t1 = [-.5, 1, 0], t2 = [.5, 1, 0]
         gable.setAttribute('position', new THREE.Float32BufferAttribute([a, b, t2, a, t2, t1, c, d, t1, c, t1, t2, b, c, t2, d, a, t1].flat(), 3)); gable.computeVertexNormals()
         const wallMat = toonMaterial({
-            ink: .45, lamp: 0, emissive: 0x000000,
+            ink: .3, lamp: 0, emissive: 0x000000,
             glsl: {
-                key: 'mapwall', uniforms: { uK: this.night }, parsVertex: 'varying vec3 vO, vS2, vNo;', parsFragment: 'uniform float uK; varying vec3 vO, vS2, vNo;',
+                key: 'mapwall', final: focus.final, uniforms: { uK: this.night, ...FOCUS }, parsVertex: 'varying vec3 vO, vS2, vNo;', parsFragment: 'uniform float uK; varying vec3 vO, vS2, vNo;' + focus.parsFragment,
                 vertex: `#ifdef USE_INSTANCING
                     vS2 = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vO = position * vS2; vNo = normal;
                     #endif`,
@@ -173,7 +192,7 @@ export class MapModel {
         })
         const isHouse = (l: { kind: LotKind }) => l.kind === 'house' || l.kind === 'townhouse'
         const houses = lots.filter(isHouse)
-        const walls = new THREE.InstancedMesh(box, wallMat, lots.length * 2), roofs = new THREE.InstancedMesh(gable, toonMaterial({ ink: .4, lamp: 0 }), Math.max(1, houses.length))
+        const walls = new THREE.InstancedMesh(box, wallMat, lots.length * 2), roofs = new THREE.InstancedMesh(gable, toonMaterial({ ink: .25, lamp: 0, glsl: focus }), Math.max(1, houses.length))
         const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color()
         let nw = 0, nr = 0
         for (const l of lots) {
@@ -203,27 +222,27 @@ export class MapModel {
 
     private trees(mask: Mask): void {
         const r = rand(11)
-        const spots: { x: number, z: number, s: number, cone: boolean }[] = [], max = settings.quality === 'high' ? 15000 : 6000, step = 38
+        const spots: { x: number, z: number, s: number, cone: boolean }[] = [], max = settings.quality === 'high' ? 9000 : 5000, step = 46
         for (let z = -EDGE; z < EDGE; z += step) for (let x = -EDGE; x < EDGE; x += step) {
             const px = x + r() * step, pz = z + r() * step, a = r(), b = r()
             if (spots.length >= max || !mask.free(px, pz)) continue
             const c = countryAt(px, pz), bare = Math.max(c.canyon, c.desert), clump = Math.sin(px * .0061 + 1.3) * Math.sin(pz * .0073) > -.1 ? 1.25 : .45
-            const wanted = Math.max(c.forest * .95, c.mountain * .34 * clump, c.hills * .42 * clump, c.coast * .2, .3 * clump) * (1 - bare * .93)
+            const wanted = Math.max(c.forest * .95, (clump > 1 ? 1 : 0) * Math.max(c.mountain * .3, c.hills * .26), clump > 1 ? .1 : 0) * (1 - bare)
             if (a > wanted) continue
             const y = this.y(px, pz)
             if (y < .25 || y > 22 || !inside(LAND, px, pz)) continue
-            spots.push({ x: px, z: pz, s: 1.25 + b * 1.05, cone: b < Math.max(c.forest, c.mountain, .22) })
+            spots.push({ x: px, z: pz, s: 1.45 + b * 1.15, cone: b < Math.max(c.forest, c.mountain, .22) })
         }
-        for (const l of getLots()) if (l.kind === 'park') for (let i = 0; i < 34; i++) {
+        for (const l of getLots()) if (l.kind === 'park') for (let i = 0; i < 16; i++) {
             const u = (r() - .5) * l.w * .92, v = (r() - .5) * l.d * .92, c = Math.cos(l.rot), s = Math.sin(l.rot)
-            if (Math.abs(Math.abs(u / l.w) - Math.abs(v / l.d)) > .07) spots.push({ x: l.x + c * u + s * v, z: l.z - s * u + c * v, s: .95 + r() * .5, cone: false })
+            if (Math.abs(Math.abs(u / l.w) - Math.abs(v / l.d)) > .07) spots.push({ x: l.x + c * u + s * v, z: l.z - s * u + c * v, s: 1.15 + r() * .5, cone: false })
         }
         const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color()
         for (const cone of [true, false]) {
             const list = spots.filter(s => s.cone === cone)
             if (!list.length) continue
             const geo = cone ? new THREE.ConeGeometry(.62, 2, 6).translate(0, 1.05, 0) : new THREE.IcosahedronGeometry(.72, 0).translate(0, .85, 0)
-            const mesh = new THREE.InstancedMesh(geo, toonMaterial({ ink: 0, soft: .1, lamp: 0 }), list.length)
+            const mesh = new THREE.InstancedMesh(geo, toonMaterial({ ink: 0, soft: .1, lamp: 0, glsl: focusGlsl('maptree') }), list.length)
             list.forEach((s, i) => {
                 q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), s.x)
                 mesh.setMatrixAt(i, m.compose(new THREE.Vector3(s.x * S, this.y(s.x, s.z) - .1, s.z * S), q, new THREE.Vector3(s.s, s.s * (cone ? 1.1 : .95), s.s)))

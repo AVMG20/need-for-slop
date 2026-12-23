@@ -4,9 +4,9 @@ import { fill, h, plural, rem } from '../dom'
 import { icon } from '../art/icons'
 import { pr, slider } from '../kit'
 import { go, type Screen } from '../nav'
-import { carDef, isUnlocked, catalog, me, owned, powerRange, store, subscribe } from '../state'
+import { carDef, fairPower, isUnlocked, catalog, me, owned, store, subscribe } from '../state'
 import { leaveLobby, setLobby, setReady, startLobby } from '../lobbyNet'
-import { eventHeader, powerPicker, timePicker } from '../event'
+import { eventHeader, leaderboard, powerPicker, timePicker } from '../event'
 import { trackMeta } from '../state'
 import { gridView } from '../stage/gridView'
 import { stage } from '../stage/stage'
@@ -19,6 +19,7 @@ export function lobbyScreen(): Screen {
     const el = h('section.lobby',
         h('div.lobby-title', h('h1.d4', 'Lobby'), h('p', { 'data-sub': true })),
         h('div.grid-labels', labels), side)
+    let board: { key: string, el: HTMLElement } | null = null
     let sig = '', send: ReturnType<typeof setTimeout> | undefined
 
     const place = () => labels.forEach((l, i) => {
@@ -49,8 +50,11 @@ export function lobbyScreen(): Screen {
         if (next === sig) return
         sig = next
         const waitingFor = l.players.filter(p => !p.ready && p.id !== l.hostId).length
+        const key = `${l.trackId} ${me().races}`
+        if (board?.key !== key) board = { key, el: leaderboard(l.trackId) }
         fill(side, eventHeader(t, l.time),
-            h('div.ev-body', host ? hostControls(l) : guestFacts(l), h('div.grow'),
+            h('div.ev-body', host ? hostControls(l) : guestFacts(l), board.el),
+            h('div.ev-foot',
                 l.state === 'racing' ? h('p.ev-lock', icon('flag'), h('span', h('b.t1', 'They are racing'), h('span.dim', 'You are in the next one.')))
                     : host
                         ? [waitingFor ? h('p.dim.center', `Waiting for ${plural(waitingFor, 'player')}. You can also just start.`) : null, h('button.btn.lg.hot.wide', { 'data-first': true, onclick: startLobby }, icon('flag'), 'Start race')]
@@ -60,14 +64,14 @@ export function lobbyScreen(): Screen {
     }
     function hostControls(l: LobbyInfo): Node[] {
         const tracks = catalog().tracks.filter(isUnlocked), i = tracks.findIndex(t => t.id === l.trackId), t = tracks[i] ?? trackMeta(l.trackId)!
-        const step = (d: number) => { const n = tracks[(i + d + tracks.length) % tracks.length], r = powerRange(n); setLobby({ trackId: n.id, power: Math.max(r.min, Math.min(r.max, l.power)) }) }
+        const step = (d: number) => { const n = tracks[(i + d + tracks.length) % tracks.length]; setLobby({ trackId: n.id, power: fairPower(n) }) }
         const later = (patch: Parameters<typeof setLobby>[0]) => { clearTimeout(send); send = setTimeout(() => setLobby(patch), 220) }
         const aiText = h('b', aiLabel(l.ai))
         const times = timePicker(l.time, time => setLobby({ time }))
         return [
             tracks.length > 1 ? h('div.split.tracks', h('button.btn.soft', { 'aria-label': 'Previous track', onclick: () => step(-1) }, icon('back')), h('span.t2', `Track ${i + 1} of ${tracks.length}`), h('button.btn.soft', { 'aria-label': 'Next track', onclick: () => step(1) }, icon('next'))) : h('i'),
             times.el,
-            h('section', h('h3.t2.ev-label', 'Rivals'), powerPicker(t, l.power, v => later({ power: v })).el),
+            powerPicker(t, l.power, v => later({ power: v })).el,
             h('section.ai', h('h3.t2.ev-label', 'Fill the grid with rivals', aiText), slider({ min: 0, max: 7, step: 1, value: l.ai, label: 'Computer rivals', onInput: v => { aiText.textContent = aiLabel(v); later({ ai: v }) } })),
         ]
     }

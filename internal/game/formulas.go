@@ -3,11 +3,11 @@ package game
 import "math"
 
 const (
-	PowerStep     = 10
-	PowerAboveOwn = 30
-	MinPower      = 100
-	MPBonus       = 1.25
-	NightBonus    = 1.3
+	PowerStep = 10
+	// StarterPower is the power of a stock starter car.
+	StarterPower = 100
+	MPBonus      = 1.25
+	NightBonus   = 1.3
 	// StyleMax is the most a perfect style score adds, as a fraction of the payout for a win.
 	StyleMax      = 0.2
 	MaxStyleScore = 10_000
@@ -113,6 +113,10 @@ func Payout(power, place int, o PayoutOpts) int64 {
 	if place < 1 {
 		place = 1
 	}
+	if place > 3 && o.CarPR > 0 {
+		// no podium, no danger money: coming last against much faster cars must not beat winning a fair race
+		power = min(power, o.CarPR)
+	}
 	frac := PlaceFractions[min(place, len(PlaceFractions))-1]
 	cash := float64(Base(power)) * frac * underdog(power, o.CarPR)
 	if o.MP {
@@ -148,11 +152,6 @@ func Quote(power int, o PayoutOpts, racers int) []int64 {
 		out[i] = Payout(power, i+1, o)
 	}
 	return out
-}
-
-// MaxPower is the highest AI power a car of the given PR may pick.
-func MaxPower(carPR int) int {
-	return (carPR + PowerAboveOwn) / PowerStep * PowerStep
 }
 
 // MinRaceMs is the fastest believable finish time on a track.

@@ -1,11 +1,11 @@
 // Pins on the map: a small plate per event, on a stem that stands where the race starts. Plates push each other apart.
-// District names lie under them and step aside for them.
+// From far away only the races show; districts and places still to be built appear when you zoom in.
 import type { TrackMeta } from '../../shared/types'
 import { DISTRICTS } from '../../shared/world'
 import { h, plural, rem, svg } from '../dom'
 import { icon } from '../art/icons'
 import { trackEmblem } from '../art/posters'
-import { catalog, isUnlocked, me, store, suggestedTrack, trackColor, trackGeo } from '../state'
+import { catalog, isCompleted, isUnlocked, me, store, suggestedTrack, trackColor, trackGeo } from '../state'
 import type { MapView } from './mapView'
 
 interface Label { el: HTMLElement, x: number, z: number, w: number, h: number }
@@ -46,7 +46,7 @@ export class Pins {
             if (t.id === next) p.el.dataset.first = ''; else delete p.el.dataset.first
             p.el.setAttribute('aria-label', `${t.name}, ${t.comingSoon ? 'coming soon' : open ? t.type : `locked until PR ${t.minPR}`}`)
             p.el.replaceChildren(h('span.emblem', !open && !t.comingSoon ? icon('lock') : svg(trackEmblem(t.id))), h('b', t.name),
-                ...(open && !me().trackRecords[t.id] ? [h('span.new', 'New')] : !open && !t.comingSoon ? [h('span.need', `PR ${t.minPR}`)] : []),
+                ...(open && isCompleted(t) ? [h('span.won', { title: 'Won' }, icon('check'))] : open && !me().trackRecords[t.id] ? [h('span.new', 'New')] : !open && !t.comingSoon ? [h('span.need', `PR ${t.minPR}`)] : []),
                 ...(lobbies ? [h('span.pin-lobby', { title: plural(lobbies, 'open lobby', 'open lobbies') }, icon('users'), String(lobbies))] : []))
             p.w = 0
         }
@@ -67,8 +67,10 @@ export class Pins {
             const a = this.view.project(p.at[0], p.at[1])
             p.x = a.x; p.y = a.y
             if (!p.w) { p.w = p.el.offsetWidth; p.h = p.el.offsetHeight }
-            if (a.visible) shown.push(p)
-            p.el.style.visibility = p.line.style.visibility = p.foot.style.visibility = a.visible ? '' : 'hidden'
+            // places that are not built yet only show up when you look closer
+            const on = a.visible && !(p.soon && this.view.far01 > .62)
+            if (on) shown.push(p)
+            p.el.style.visibility = p.line.style.visibility = p.foot.style.visibility = on ? '' : 'hidden'
         }
         // wanted spot: straight above the place, kept inside the free area
         const box = shown.map(p => {
@@ -108,7 +110,7 @@ export class Pins {
         for (const l of this.labels) {
             if (!l.w) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight }
             const a = this.view.project(l.x, l.z), x = a.x - l.w / 2, y = a.y - l.h / 2
-            const clear = a.visible && y > free.top && !this.selected && !box.some(b => b.x < x + l.w + 4 && b.x + b.p.w > x - 4 && b.y < y + l.h + 2 && b.y + b.p.h > y - 2 || b.p.x > x - 4 && b.p.x < x + l.w + 4 && Math.min(b.y, b.p.y) < y + l.h && Math.max(b.y, b.p.y) > y - 3)
+            const clear = a.visible && this.view.far01 < .8 && y > free.top && !this.selected && !box.some(b => b.x < x + l.w + 4 && b.x + b.p.w > x - 4 && b.y < y + l.h + 2 && b.y + b.p.h > y - 2 || b.p.x > x - 4 && b.p.x < x + l.w + 4 && Math.min(b.y, b.p.y) < y + l.h && Math.max(b.y, b.p.y) > y - 3)
             l.el.classList.toggle('on', clear)
             l.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`
         }

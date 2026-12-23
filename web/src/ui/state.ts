@@ -3,6 +3,7 @@ import type { Catalog, CarDef, LobbyInfo, Me, OwnedCar, RaceTime, Tier, TrackMet
 import type { AppSocket } from '../net/socket'
 import type { Config } from '../net/api'
 import { TRACKS, type TrackGeo } from '../shared/world'
+import { applyRound, completePower } from '../shared/rounds'
 import { storageGet, storageSet } from './dom'
 
 type Key = 'me' | 'lobbies' | 'myLobby' | 'time'
@@ -27,7 +28,11 @@ export function subscribe(key: Key, fn: () => void): () => void {
 }
 export function emit(key: Key): void { [...listeners.get(key) ?? []].forEach(f => { try { f() } catch (e) { console.error(e) } }) }
 
-export function setMe(me: Me): void { store.me = me; emit('me') }
+export function setMe(me: Me): void {
+    if (store.catalog) applyRound(store.catalog, me.prestige)
+    store.me = me
+    emit('me')
+}
 export function setTime(t: RaceTime): void {
     if (store.time === t) return
     store.time = t
@@ -44,30 +49,37 @@ export const trackMeta = (id: string): TrackMeta | undefined => store.catalog?.t
 export const trackGeo = (id: string): TrackGeo | undefined => TRACKS.find(t => t.id === id)
 export const isUnlocked = (t: TrackMeta): boolean => !t.comingSoon && me().bestPR >= t.minPR
 
-/** Selectable rival power for a track (catalog.power rules). */
-export function powerRange(t: TrackMeta): { min: number, max: number, step: number } {
-    const { step, aboveOwn } = catalog().power
-    return { min: t.minPR, max: Math.max(t.minPR, Math.floor((activeCar().pr + aboveOwn) / step) * step), step }
+export type Difficulty = { label: string, note: string, level: number, power: number, beaten: boolean }
+/** The events of a track, with how your car compares. They are fixed: after an upgrade the same rivals are easier. */
+export function difficulties(t: TrackMeta): Difficulty[] {
+    const own = activeCar().pr, done = me().beaten[t.id] ?? 0
+    return t.levels.map((l, level) => {
+        const d = l.power - own, best = l.name === 'Brutal'
+        const note = d > 45 ? 'Far too fast for your car. Come back with upgrades.' : d > 12 ? 'Their cars are faster. Upgrade first, or drive the race of your life.'
+            : d > -12 ? best ? 'Cars like yours, driven by the best.' : 'Cars like yours. You have to drive well.' : d > -40 ? 'Your car is faster than theirs.' : 'Your car has outgrown these rivals.'
+        return { label: l.name, note, level, power: l.power, beaten: l.power <= done }
+    })
 }
-/** A fair race: just under your own car. */
-export function fairPower(t: TrackMeta): number {
-    const r = powerRange(t)
-    return Math.max(r.min, Math.min(r.max, r.min + Math.floor((activeCar().pr - r.min) / r.step) * r.step))
+/** The level to try next on a track: the hardest unbeaten one your car is a match for, else the first unbeaten one. Easy is for who picks it. */
+export function nextLevel(t: TrackMeta): Difficulty {
+    const all = difficulties(t).slice(1), todo = all.filter(d => !d.beaten), fits = (d: Difficulty) => d.power <= activeCar().pr + 5
+    return todo.filter(fits).pop() ?? todo[0] ?? all.filter(fits).pop() ?? all[0]
+}
+export const fairPower = (t: TrackMeta): number => nextLevel(t).power
+
+/** Won on Medium or harder in this round. */
+export const isCompleted = (t: TrackMeta): boolean => (me().beaten[t.id] ?? 0) >= completePower(t)
+/** Tracks won in this round, of all there are. */
+export function roundProgress(): { won: number, all: number, next: number | null } {
+    const tracks = catalog().tracks.filter(t => !t.comingSoon), first = Math.min(...tracks.map(t => t.rounds[me().prestige + 1]?.minPR ?? Infinity))
+    return { won: tracks.filter(isCompleted).length, all: tracks.length, next: Number.isFinite(first) ? first : null }
 }
 
-export type Difficulty = { label: string, note: string, level: 0 | 1 | 2 | 3 }
-export function difficulty(power: number): Difficulty {
-    const d = power - activeCar().pr
-    if (d <= -20) return { label: 'Easy', note: 'Your car is a lot faster.', level: 0 }
-    if (d <= 4) return { label: 'Even', note: 'Same pace. The better driver wins.', level: 1 }
-    if (d <= 18) return { label: 'Hard', note: 'They are faster. Drive clean.', level: 2 }
-    return { label: 'Brutal', note: 'You need slipstream, nitro and nerve.', level: 3 }
-}
-
-/** The event a player should do next: the newest unlocked one without a record, else the hardest unlocked. */
+/** The event a player should do next: a map that is not won yet, then the rivals still unbeaten, then anything. */
 export function suggestedTrack(): TrackMeta {
     const open = catalog().tracks.filter(isUnlocked).sort((a, b) => a.minPR - b.minPR)
-    return open.find(t => !me().trackRecords[t.id]) ?? open[(me().races ?? 0) % open.length] ?? catalog().tracks[0]
+    const todo = open.filter(t => !nextLevel(t).beaten).sort((a, b) => nextLevel(a).power - nextLevel(b).power)
+    return open.find(t => !isCompleted(t)) ?? todo[0] ?? open[me().races % Math.max(1, open.length)] ?? catalog().tracks[0]
 }
 
 export const TIER_NAMES: Record<Tier, string> = { starter: 'Starter', low: 'Street', mid: 'Sport', high: 'Hyper', legend: 'Legend' }

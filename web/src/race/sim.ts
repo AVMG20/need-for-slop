@@ -59,8 +59,10 @@ export function dimsOf(v: CarVisual): CarDims {
     return { length: v.length, width: v.width, height: v.height, wheelbase: v.wheelbase, trackWidth: v.width * 0.84, wheelRadius: v.wheelRadius }
 }
 
-/** Share of the engine a driver gets out of the car. */
-const paceOf = (skill: number) => 0.99 + 0.08 * skill
+/** What a driver gets out of the engine: Easy (skill 0.3) a little less than you, Brutal (0.9) clearly more. */
+const paceOf = (skill: number) => 0.72 + 0.7 * skill
+/** The most the whole field speeds up for a quick player and waits for a slow one, as a share of what it could. */
+const PUSH = 0.3, WAIT = 0.45
 /** Nitro (tanks per second) a rival earns: people get theirs from drifts, near misses, launches and clean laps. */
 const RIVAL_NITRO = 0.08
 
@@ -284,11 +286,9 @@ export class RaceSim {
     }
 
     /**
-     * The field stays within reach of the best human. Two parts, both small enough to go unnoticed: every rival eases off
-     * a little when far ahead and pushes when far behind, and the whole field slowly settles on the pace of the race
-     * (`settle`), so a careful driver and a quick one both get a race. How far they go is limited on both sides: at full push
-     * they are as quick as people in the same car, so upgrades are what beats them, and in the first events they hardly wait
-     * for anybody, so a stock car has to earn its first wins. Measured against real results with tools/drive/people.ts.
+     * Rivals drive at their own pace: how fast they are comes from their level, so an upgrade really wins races. Two small
+     * things keep it a race: every rival eases off a little when far ahead and pushes when far behind, and the whole field
+     * settles a bit on the pace of the best human (`settle`), limited by PUSH and WAIT. Tuned with tools/drive/people.ts.
      */
     private keepTogether(dt: number) {
         const humans = this.racers.filter(r => !r.spec.isAI && !r.out)
@@ -296,15 +296,14 @@ export class RaceSim {
         if (!humans.length || !rivals.length) return
         const lead = Math.max(...humans.map(r => r.veh.raceDist))
         const early = clamp((this.raceMs - 3000) / 11000, 0, 1)
-        const skill = rivals.reduce((a, r) => a + r.ai!.skill, 0) / rivals.length
         // early on the leader is up the road, towards the end it comes within reach
         const done = clamp(lead / this.raceLength, 0, 1), ahead = lerp(AHEAD_START, AHEAD_END, done)
         const front = Math.max(...rivals.map(r => r.veh.raceDist))
-        if (humans.some(r => !r.finished)) this.settle = clamp(this.settle + clamp((front - lead - ahead) / 70, -1, 1) * early * dt * (1 + 2 * done) / SETTLE_TIME, -1, clamp(0.22 + (skill - 0.55) * 6, 0.2, 0.9))
+        if (humans.some(r => !r.finished)) this.settle = clamp(this.settle + clamp((front - lead - ahead) / 70, -1, 1) * early * dt * (1 + 2 * done) / SETTLE_TIME, -PUSH, WAIT)
         for (const r of rivals) {
             const ai = r.ai!, x = clamp((r.veh.raceDist - lead) / 160, -0.8, 1) * early
             const ease = 0.32 - 0.08 * ai.skill, waits = this.settle > 0
-            r.veh.aiPower = Math.min(1.3, paceOf(ai.skill) * (1 - (x > 0 ? ease : 0.07) * x) * (1 - (waits ? 0.42 : 0.2) * this.settle))
+            r.veh.aiPower = Math.min(1.45, paceOf(ai.skill) * (1 - (x > 0 ? ease : 0.07) * x) * (1 - (waits ? 0.42 : 0.2) * this.settle))
             ai.pace = Math.min(1.06, (1 - (x > 0 ? 0.075 : 0.03) * x) * (1 - (waits ? 0.3 : 0.06) * this.settle))
         }
     }

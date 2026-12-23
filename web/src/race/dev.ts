@@ -1,6 +1,7 @@
 // Standalone harness for the race engine: http://localhost:5173/race.html (cars and stats from the dev server's catalog)
 // track=<id> car=<id> stage=0..1 (upgrades) power=<pr of the field> ai=<n> laps=<n> seed=<n> time=day|night heat=0..3
 // manual=1 (steps only through __race.advance(s), see tools/drive/shoot.mjs) skipintro=1 cam=chase|near|hood|bumper autodrive=1 speed=<x> quality=low|high
+// ghosts=1 races the drives in localStorage 'dev.ghosts' (GhostInfo[]); window.__outcome.ghost is one of those after a race
 // Multiplayer through the real server: mp=<name> (dev login) host=<players to wait for>, or mp=<name> to join the first
 // open lobby; lag=<ms> delays every message, half on the way out and half on the way in.
 import { api } from '../net/api'
@@ -86,6 +87,7 @@ for (;;) {
     const setup = mp?.setup ?? await devSetup(q)
     const outcome = await runRace(app, setup, {
         socket: mp?.socket ?? null, playerId: mp?.id ?? 'me', quality: q.get('quality') === 'low' ? 'low' : 'high', autodrive: q.get('autodrive') === '1',
+        ghosts: q.get('ghosts') === '1' ? JSON.parse(localStorage.getItem('dev.ghosts') ?? '[]') : [],
         debug: { skipIntro: q.get('skipintro') === '1', camera: q.get('cam') ?? undefined, speed: Number(q.get('speed') ?? '1'), manual: q.get('manual') === '1' },
     })
     console.log('[race outcome]', JSON.stringify(outcome))

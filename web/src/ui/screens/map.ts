@@ -13,6 +13,7 @@ import { Pins } from '../map/pins'
 import { stage } from '../stage/stage'
 import { startSolo } from '../raceFlow'
 import { joinLobby } from '../lobbyNet'
+import { draw as drawRound, roundCard } from '../prestige'
 
 export interface MapArg { track?: string }
 
@@ -21,10 +22,11 @@ export function mapScreen(arg?: unknown): Screen {
     const view = mapView()
     const panel = new EventPanel(() => close())
     const pins = new Pins(view, id => open(id))
+    const round = roundCard()
     const card = h('div.next-race'), lobbies = h('div.open-lobbies')
     const time = seg([{ id: 'day', label: 'Day', icon: 'sun' }, { id: 'night', label: 'Night', icon: 'moon' }], store.time, t => setTime(t), 'time')
     const zoom = h('div.zoom', h('button.btn.sq', { 'aria-label': 'Zoom in', onclick: () => view.zoomBy(1.5) }, icon('plus')), h('button.btn.sq', { 'aria-label': 'Zoom out', onclick: () => view.zoomBy(1 / 1.5) }, icon('minus')), h('button.btn.sq', { 'aria-label': 'Show the whole map', onclick: () => close(true) }, icon('focus')))
-    const el = h('section.map', pins.el, h('div.map-left', lobbies, card), h('div.map-tools', time, zoom), panel.el)
+    const el = h('section.map', pins.el, h('div.map-left', lobbies, round, card), h('div.map-tools', time, zoom), panel.el)
 
     const free = () => {
         const i = stage().getInsets(), r = rem()
@@ -62,7 +64,7 @@ export function mapScreen(arg?: unknown): Screen {
         fill(card,
             h('button.next-info', { onclick: () => open(t.id), style: { '--track': trackColor(t.id) }, 'aria-label': `${t.name}, details` },
                 h('span.next-route', svg(routeArt(trackGeo(t.id), 60, 60, 7, 5))),
-                h('span', h('span.small.dim', me().trackRecords[t.id] ? 'Next race' : me().races ? 'New event' : 'Your first race'), h('b.d4', t.name), h('span.small', 'Win ', pay))), btn)
+                h('span', h('span.small.dim', !me().races ? 'Your first race' : me().trackRecords[t.id] ? 'Next race' : 'New map'), h('b.d4', t.name), h('span.small', 'Win ', pay))), btn)
         api.quote(t.id, power, store.time).then(q => { pay.textContent = fmtCash(q.payouts[0]) }, () => {})
     }
     function drawLobbies(): void {
@@ -70,7 +72,7 @@ export function mapScreen(arg?: unknown): Screen {
         fill(lobbies, list.map(l => h('button.lobby-row', { onclick: () => joinLobby(l.id) }, icon('users'),
             h('span', h('b', `${l.hostName}'s lobby`), h('span.small.dim', `${trackMeta(l.trackId)?.name ?? ''}, ${l.time === 'night' ? 'night' : 'day'}, ${plural(l.players.length, 'player')}`)), h('span.tag.hot', 'Join'))))
     }
-    const refresh = () => { routes(); pins.refresh(); drawCard(); panel.refresh(); stage().invalidate() }
+    const refresh = () => { routes(); pins.refresh(); drawCard(); drawRound(round); panel.refresh(); stage().invalidate() }
     const offs = [
         subscribe('me', refresh),
         subscribe('lobbies', () => { drawLobbies(); pins.refresh(); panel.refresh(); stage().invalidate() }),

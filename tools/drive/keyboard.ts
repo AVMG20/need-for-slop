@@ -16,10 +16,9 @@ const spec = (id: string, power: number, grid: number, pick: number, skill?: num
     return { id, name: id, isAI: skill !== undefined, grid, skill, car: { carId: c.id, visual: c.visual, cosmetics: c.defaultCosmetics, stats: statsAt(c, Math.max(0, Math.min(1, (power - c.basePR) / (c.maxPR - c.basePR)))), pr: power } }
 }
 const only = process.argv[3], rows: any[] = []
-for (const t of cat.tracks.filter(t => !t.comingSoon && (!only || t.id === only))) for (const power of [t.minPR, Math.min(490, t.minPR + 90)]) {
+for (const t of cat.tracks.filter(t => !t.comingSoon && (!only || t.id === only))) for (const { power, skill } of [t.levels[1], t.levels[2]]) {
     const track = getTrack(TRACKS.find(x => x.id === t.id)!), a = { win: 0, pod: 0, place: 0, hits: 0, hard: 0, drift: 0, style: 0, n2o: 0, s: 0, gap: 0, dmg: 0, wrong: 0 }
     for (let seed = 1; seed <= seeds; seed++) {
-        const skill = 0.55 + 0.35 * (power - 100) / 400
         const sim = new RaceSim({ raceId: 'x', trackId: t.id, laps: t.laps, power, mode: 'solo', time: 'day', heat: 0, seed, you: spec('me', power, 7, seed), remotes: [], opponents: Array.from({ length: 7 }, (_, i) => spec('ai-' + (i + 1), power, i, seed + i, skill)) }, track, { host: true, playerId: 'me' })
         const v = sim.player.veh, im = new InputManager(), down = new Set<string>(), queue: [number, Set<string>][] = []
         const press = (want: Set<string>) => {

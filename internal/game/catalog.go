@@ -91,9 +91,8 @@ func buildCatalog() *Catalog {
 			{"street-slop", "Street Slop", "Tune a car to PR 200."},
 			{"premium-slop", "Premium Slop", "Tune a car to PR 300."},
 			{"grade-a-slop", "Grade A Slop", "Buy the Aurion Phantom hypercar."},
-			{"legend", "Legend of Solara Bay", "Fit every part to the Phantom (PR 500) and win a race at power 480 or higher."},
+			{"legend", "Legend of Solara Bay", "Fit every part to the Phantom (PR 500) and win against rivals of PR 480 or more."},
 		},
-		Power:   PowerRules{Step: PowerStep, AboveOwn: PowerAboveOwn},
 		Rewards: RewardRules{Places: PlaceFractions, MPBonus: MPBonus, NightBonus: NightBonus, StyleMax: StyleMax},
 	}
 }
