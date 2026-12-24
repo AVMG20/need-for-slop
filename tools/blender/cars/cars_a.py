@@ -240,10 +240,10 @@ class Sprint(Street, Car):
         tf, tr = self.tz(-1.0), self.tz(1.0)
         c.append(self.bumper_cut(True, [(-0.5, 0.455), (0.9, 0.457), (tf, ys(-1.0)), (tf, 0.0), (-0.5, 0.0)]))
         # nose slot and lower intake
-        c.append(Cut(self.front([(-0.3, 0.288), (0.50, 0.288, 0.02), (0.54, 0.345, 0.03), (-0.3, 0.345)]), cls='grille', depth=0.05, wallcls='trim', roll=0.006))
-        c.append(Cut(self.front([(-0.3, 0.522), (0.44, 0.522, 0.012), (0.44, 0.545, 0.012), (-0.3, 0.547)]), cls='grille', depth=0.03, wallcls='gap'))
-        # driving lamps and indicators in the bumper
-        c.append(Cut(self.front([(0.575, 0.290, 0.015), (0.705, 0.295, 0.015), (0.705, 0.345, 0.015), (0.575, 0.345, 0.015)]), cls='amber', depth=0.004, wallcls='trim'))
+        c.append(Cut(self.front([(-0.3, 0.268), (0.555, 0.268, 0.02), (0.595, 0.372, 0.035), (-0.3, 0.372)]), cls='grille', depth=0.05, wallcls='trim', roll=0.006))
+        c.append(Cut(self.front([(-0.3, 0.512), (0.50, 0.512, 0.016), (0.52, 0.556, 0.016), (-0.3, 0.562)]), cls='grille', depth=0.03, wallcls='gap'))
+        # indicators in the bumper
+        c.append(Cut(self.front([(0.632, 0.290, 0.015), (0.735, 0.295, 0.015), (0.735, 0.345, 0.015), (0.632, 0.345, 0.015)]), cls='amber', depth=0.004, wallcls='trim'))
         return c
 
     def rear_cuts(self):
@@ -280,8 +280,10 @@ class Sprint(Street, Car):
         self.pull_handle(0.42, 0.735, cls='trim')
 
     def front_details(self):
-        self.slats((0.308, 0.328), 0, 0.50, 'bumperF')
-        self.badge(0.585, 0.034)
+        self.slats((0.294, 0.320, 0.346), 0, 0.33, 'bumperF', depth=0.018, h=0.0045, out=0.026)
+        self.cube_lamp(0.440, 0.320, 0.165, 0.078, sink=0.012, yaw=0.14, part='bumperF', bezel='trim')      # driving lamps
+        self.slats((0.530, 0.545), 0, 0.49, depth=0.012, h=0.0028, out=0.014)
+        self.badge(0.537, 0.032, out=-0.010)
 
     def rear_details(self):
         P = self.on_rear(0.56, 0.70)[0]
@@ -313,7 +315,7 @@ class Sprint(Street, Car):
         return [Cut(rpoly([(-0.2, -1.305), (0.225, -1.305), (0.225, -1.245), (-0.2, -1.245)]), cls='grille', only='hood2')]
 
 
-class Brawler(Street, Car):
+class Brawler(CleanSill, Street, Car):
     """60s muscle: long hood, short deck, hips over the rear wheels, four lamps in a deep full width grille, chrome."""
     name = 'ironside-brawler'
     L, W, H, WB, R = 5.00, 1.92, 1.34, 2.92, 0.362
@@ -327,6 +329,7 @@ class Brawler(Street, Car):
     INTERIOR_ACCENT = 'seat'
     FRAME_CLS = 'chrome'
     WORD = 'BRAWLER'            # name on the front wings
+    SILL_K = (0.70, 0.85)
 
     def spec(self):
         hw = Line([(-2.46, 0.855), (-1.5, 0.915, 0.5), (-0.35, 0.895, 0.5), (0.45, 0.898, 0.4), (1.45, 0.945, 0.5), (2.54, 0.865)], 0.4)
@@ -347,9 +350,9 @@ class Brawler(Street, Car):
         self.ramp = (0.4, 0.35)
         def dome(x, z):     # raised centre spine, widening to the windscreen
             w = 0.25 + 0.075 * (z + 2.3)
-            return 0.022 * smooth(-0.022, 0.022, w - x) * smooth(-2.34, -2.05, z) * (1 - smooth(-0.4, 0.2, z))
+            return 0.022 * smooth(-0.034, 0.034, w - x) * smooth(-2.34, -2.05, z) * (1 - smooth(-0.4, 0.2, z))
         self.bumps = [dome]
-        self.feature_lines = [[(0.25 + d, -2.25), (0.25 + 0.075 * 1.6 + d, -0.72)] for d in (-0.024, 0, 0.024)]
+        self.feature_lines = [[(0.25 + d, -2.25), (0.25 + 0.075 * 1.53 + d, -0.72)] for d in (-0.040, -0.013, 0.013, 0.040)]
         ghw = lambda z: hw(z) - 0.135 - 0.10 * smooth(0.7, 1.5, z)
         ry = Line([(-0.25, 1.245), (0.22, 1.300), (0.80, 1.268)], 0.35)
         rw = Line([(-0.3, 0.60), (0.3, 0.635), (0.9, 0.60)], 0.3)
@@ -361,6 +364,10 @@ class Brawler(Street, Car):
         self.gh_radii = [0, 0.4, 0.055, 0]
         self.roof_crown = 0.020
         self.HOOD = dict(front=0.012, side=0.035, rear=0.07)
+
+    def make_surfaces(self):
+        super().make_surfaces()
+        self.top.dom_scale = (2.4, 1.0)         # triangles run along the creases of the hood
 
     seat_z, seat_x, seat_y, seat_back = 0.32, 0.38, 0.32, 0.46
     DASH = dict(z=-0.40, y=0.87)
@@ -409,7 +416,7 @@ class Brawler(Street, Car):
     def side_details(self):
         self.handle(0.50, 0.770, cls='chrome', w=0.17)
         self.arch_lip('chrome', 0.005, 0.012)
-        if self.WORD: self.side_word(self.WORD, 0.052, -0.84, 0.735, wide=1.1, space=1.15, cls='chrome', thick=0.003, sides=False)
+        if self.WORD: self.side_word(self.WORD, 0.060, -0.86, 0.730, wide=1.1, space=1.15, thick=0.003, sides=False)
         # rocker trim and window sill chrome
         P, O = self.bottom_path(self.tz(-0.92), self.tz(0.92), 8 if not Detail.lod else 3)
         self.blade('shell', P + [0, 0.05, 0], O, [(0.02, -0.02), (0.048, -0.012), (0.056, 0.012), (0.040, 0.02)], 'chrome', prio=1)
@@ -422,7 +429,7 @@ class Brawler(Street, Car):
             if i == 0: self.anchors['headlights'] += [[c[0], c[1], c[2] - 0.05], [-c[0], c[1], c[2] - 0.05]]
         self.slats((0.605, 0.6385, 0.672, 0.7055, 0.739), 0, 0.42, cls='chrome', depth=0.02, h=0.0035, out=0.030)
         P, N = self.on_front(0.0005, 0.672)
-        self.emblem(ANVIL, 0, 0, 0.055, cls='chrome', h=0.014, PN=(P + [0, 0, 0.026], np.array([0, 0, -1.0])))
+        self.emblem(ANVIL, 0, 0, 0.062, h=0.014, PN=(P + [0, 0, 0.026], np.array([0, 0, -1.0])))
         # chrome blade bumpers
         self.chrome_bumper('bumperF', 0.0, 1.98, 0.500, 0.036, 0.045)
         self.overrider('bumperF', self.on_front(0.40, 0.500)[0] - [0, 0, 0.045])
@@ -686,6 +693,8 @@ class Stiletto(Street, Car):
         c.append(self.door_cuts(-0.82, 0.36, 0.275, 0.07, 0.06, 0.10))
         # intake behind the door
         c.append(Cut(self.side([(0.500, 0.350, 0.03), (0.770, 0.345, 0.04), (0.745, 0.470, 0.05), (0.700, 0.735, 0.04), (0.600, 0.715, 0.02)]), cls='grille', depth=0.085, wallcls='paint', roll=0.012))
+        # bare carbon sill, like the other cars of the house
+        c.append(Cut(self.ty([(self.tz(-1.1), 0.205), (self.tz(1.1), 0.218), (self.tz(1.1), 0.0), (self.tz(-1.1), 0.0)]), cls='carbon'))
         return c
 
     def front_cuts(self):
@@ -733,6 +742,8 @@ class Stiletto(Street, Car):
     def side_details(self):
         self.handle(0.24, 0.655, w=0.14)
         self.blinker(-0.86, 0.60, 0.05, 0.018)
+        P, O = self.bottom_path(self.tz(-0.88), self.tz(0.88), 8 if not Detail.lod else 3)
+        self.blade('shell', P, O, [(-0.02, -0.010), (0.046, -0.010), (0.052, -0.002), (0.044, 0.008), (0.0, 0.020)], 'carbon', sharp=(1, 3), prio=1)
         # vanes in the side intake
         if not Detail.lod:
             for y in (0.44, 0.53, 0.62):
@@ -751,8 +762,10 @@ class Stiletto(Street, Car):
         P, N = self.on_front(0.0005, 0.415)
         self.emblem(WINGS, 0, 0, 0.040, PN=(P, N))
         self.slats((0.266, 0.288, 0.310), 0, 0.33, 'bumperF', depth=0.02, h=0.0035, out=0.020)
+        self.slats((0.272, 0.305), 0.47, 0.735, 'bumperF', cls='carbon', depth=0.03, h=0.0045, out=0.024, n=4)
 
     def rear_details(self):
+        self.slats((0.345, 0.385, 0.425), 0.722, 0.782, 'bumperR', depth=0.02, h=0.004, out=0.010, front=False, n=2)
         for x, r in ((0.655, 0.074), (0.475, 0.066)):
             P, N = self.on_rear(x, 0.680)
             c = P - [0, 0, 0.012]
@@ -899,7 +912,7 @@ class Phantom(Street, Car):
             c = self.projector(x, yy, r, sink=0.014, axis=(0.2, 0.35, -1))
             if i == 0: self.anchors['headlights'] += [[c[0], c[1], c[2] - 0.06], [-c[0], c[1], c[2] - 0.06]]
         P, N = self.on_front(0.0005, 0.355)
-        self.emblem(DAWN, 0, 0, 0.036, PN=(P, N))
+        self.emblem(DAWN, 0, 0, 0.036, 'bumperF', PN=(P, N))
         # blade across the mouth
         P = np.array([self.on_front(max(x, 0.0005), 0.248)[0] for x in np.linspace(0, 0.46, 6)]); P[0, 0] = 0
         n = len(P)

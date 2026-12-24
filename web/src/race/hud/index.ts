@@ -1,14 +1,22 @@
 // Race HUD: a DOM layer over the race. Big numbers in the corners, small plates where text has to be read, nothing in the
 // middle except what needs a reaction. update() runs every frame and only touches the DOM when a value changed.
 import { icon, iconMarkup, type IconName } from '../../ui/art/icons'
+import { arc, blocks } from '../../ui/art/dial'
 import { heatArt } from '../../ui/art/posters'
 import { clock, el, markup, Memo, suffix, Txt } from './dom'
 import { Minimap } from './minimap'
 import { finishCard, introCard, pauseMenu } from './overlays'
-import type { FinishInfo, HudDamage, HudEvent, HudOptions, HudState, PauseHandlers, RaceHud, StyleKind } from './state'
+import { last } from './last'
+import type { FinishInfo, HudDamage, HudEvent, HudOptions, HudStanding, HudState, PauseHandlers, RaceHud, StyleKind } from './state'
 import './hud.css'
 
-const REV_BARS = 24
+const REVS = 40, RED = 5                     // blocks on the rev counter, and how many of them are red
+const LAUNCH = 32                            // blocks on the launch bar
+const NITRO_R = 70, NITRO_LEN = 2 * Math.PI * NITRO_R * .75
+const DIAL = `<svg viewBox="0 0 200 200"><circle class="face" cx="100" cy="100" r="99"/>${blocks(REVS, 80, 95, .28).map((d, i) => `<path class="rev${i >= REVS - RED ? ' red' : ''}" d="${d}"/>`).join('')}
+    <path class="tank" d="${arc(NITRO_R, 0, 1)}"/><path class="fuel" d="${arc(NITRO_R, 0, 1)}" stroke-dasharray="${NITRO_LEN} ${NITRO_LEN * 2}"/></svg>`
+/** When the key turns, the needle runs up and falls back. */
+const SWEEP_MS = 900
 const KIND_ICON: Record<StyleKind, IconName> = { drift: 'drift', air: 'air', nearMiss: 'near', takedown: 'crash', slipstream: 'draft', topSpeed: 'speed', launch: 'bolt', smash: 'crash', cleanLap: 'check' }
 const LIVE: Record<StyleKind, (n: number) => string> = {
     drift: n => `Drift ${Math.round(n)} m`, air: n => `Air ${n.toFixed(1)} s`, slipstream: n => `Slipstream ${n.toFixed(1)} s`,
@@ -34,13 +42,13 @@ export class Hud implements RaceHud {
     private time: Txt; private best: Txt; private bestBox: HTMLElement
     private gaps: { root: HTMLElement, place: Txt, name: Txt, gap: Txt }[]
     private ghosts: { root: HTMLElement, name: Txt, gap: Txt }[]
-    private speed: Txt; private gear: Txt; private revs: HTMLElement[] = []; private dash: HTMLElement
-    private nitro: HTMLElement; private nitroBox: HTMLElement
+    private speed: Txt; private gear: Txt; private revs: SVGElement[]; private lit = 0; private dash: HTMLElement; private fuel: SVGElement; private keyAt = 0
     private dmg: HTMLElement; private zones: Record<string, SVGElement> = {}; private tyres: SVGElement[]
     // centre
     private combo: HTMLElement; private comboText: Txt; private comboPts: Txt; private comboX: Txt; private comboTimer: HTMLElement; private comboIcon: HTMLElement
-    private feed: HTMLElement; private banner: HTMLElement; private lights: HTMLElement; private wrong: HTMLElement; private draft: HTMLElement
-    private launch: HTMLElement; private launchZone: HTMLElement; private launchRev: HTMLElement
+    private feed: HTMLElement; private split: HTMLElement; private quarter = 0; private passed: { from: number, to: number } | null = null;
+    private banner: HTMLElement; private lights: HTMLElement; private wrong: HTMLElement; private draft: HTMLElement
+    private launch: HTMLElement; private launchBlocks: HTMLElement[]
     private police: HTMLElement | null = null; private chasing: Txt | null = null; private bust: HTMLElement; private bustFill: HTMLElement; private block: HTMLElement; private blockDist: Txt; private blockText: Txt
     private intro: HTMLElement; private pauseEl: HTMLElement; private finishEl: HTMLElement
 
@@ -64,6 +72,7 @@ export class Hud implements RaceHud {
         const tr = el('div', 'hud-tr', play)
         this.time = new Txt(el('b', '', tr), '0:00.0')
         this.bestBox = el('span', '', tr); this.best = new Txt(this.bestBox)
+        this.split = el('div', 'hud-split', tr)
 
         // ---- bottom left: map, damage
         const bl = el('div', 'hud-bl', play)
@@ -72,15 +81,12 @@ export class Hud implements RaceHud {
         this.dmg.querySelectorAll<SVGElement>('[data-z]').forEach(z => { this.zones[z.dataset.z!] = z })
         this.tyres = [...this.dmg.querySelectorAll<SVGElement>('[data-t]')]
 
-        // ---- bottom right: revs, speed, gear, nitro
-        this.dash = el('div', 'hud-dash', play)
-        const rev = el('div', 'hud-revs', this.dash)
-        for (let i = 0; i < REV_BARS; i++) { const b = el('i', '', rev); b.style.height = `${34 + 66 * Math.pow(i / (REV_BARS - 1), 1.5)}%`; this.revs.push(b) }
-        const sp = el('div', 'hud-speed', this.dash)
-        this.gear = new Txt(el('b', 'hud-gear', sp), 'N'); this.speed = new Txt(el('b', 'hud-kmh', sp), '0'); el('small', '', sp, 'km/h')
-        this.nitroBox = el('div', 'hud-nitro', this.dash)
-        markup(`<svg viewBox="0 0 24 24">${iconMarkup('bolt')}</svg>`, 'ico', this.nitroBox)
-        this.nitro = el('i', '', el('span', '', this.nitroBox))
+        // ---- bottom right: one round instrument. Revs outside, nitro inside, speed and gear in the middle
+        this.dash = el('div', 'hud-dash', play); this.dash.innerHTML = DIAL
+        this.revs = [...this.dash.querySelectorAll<SVGElement>('.rev')]; this.fuel = this.dash.querySelector('.fuel')!
+        this.speed = new Txt(el('b', 'hud-kmh', this.dash), '0'); el('small', '', this.dash, 'km/h')
+        this.gear = new Txt(el('b', 'hud-gear', this.dash), 'N')
+        markup(`<svg viewBox="0 0 24 24">${iconMarkup('bolt')}</svg>`, 'ico', this.dash)
 
         // ---- centre
         this.draft = el('div', 'hud-draft', play); this.draft.innerHTML = '<i></i><i></i><i></i>'; el('span', '', this.draft, 'Slipstream')
@@ -107,7 +113,7 @@ export class Hud implements RaceHud {
         this.lights.innerHTML = '<span><i></i><i></i><i></i></span><b></b>'
         this.launch = el('div', 'hud-launch', root)
         el('span', '', this.launch, 'Hold the revs in the green')
-        const gauge = el('div', '', this.launch); this.launchZone = el('i', 'zone', gauge); this.launchRev = el('i', 'rev', gauge)
+        const gauge = el('div', '', this.launch); this.launchBlocks = Array.from({ length: LAUNCH }, () => el('i', '', gauge))
 
         this.intro = el('div', 'hud-intro', root)
         this.finishEl = el('div', 'hud-finish', root)
@@ -122,9 +128,13 @@ export class Hud implements RaceHud {
         if (this.opts.sprint) this.lap.set(s.distanceLeftM >= 1000 ? `${(s.distanceLeftM / 1000).toFixed(1)} km to go` : `${Math.round(s.distanceLeftM / 10) * 10} m to go`)
         else this.lap.set(`Lap ${s.lap} of ${s.laps}`)
         m.fill('prog', this.bar, s.progress)
+        const end = this.opts.sprint ? s.distanceLeftM < 500 : s.lap === s.laps && s.laps > 1
+        m.toggle(this.bar.parentElement!, 'end', end && s.phase === 'race')
         this.time.set(clock(s.raceTimeMs, 1))
         if (!this.opts.sprint && this.best.set(s.bestLapMs > 0 && s.lapTimesMs.length ? `Best lap ${clock(s.bestLapMs)}` : '')) this.bestBox.classList.toggle('on', s.lapTimesMs.length > 0)
         this.drawGaps(s)
+        if (this.passed) this.sayPass(s.standings)
+        if (this.opts.sprint) this.drawSplit(s)
         this.ghosts.forEach((g, i) => {
             const o = s.ghosts[i]
             const look = !o ? 'none' : o.deltaMs < 0 ? 'ahead' : ''
@@ -139,11 +149,15 @@ export class Hud implements RaceHud {
         // ---- dash
         this.speed.set(String(Math.max(0, Math.round(s.speedKmh))))
         this.gear.set(s.gear < 0 ? 'R' : s.gear === 0 ? 'N' : String(s.gear))
-        const lit = Math.round(Math.max(0, Math.min(1, s.rpm01)) * REV_BARS)
-        if (m.changed('rev', lit)) this.revs.forEach((b, i) => { const c = i < lit ? i >= REV_BARS - 4 ? 'on red' : 'on' : ''; if (b.className !== c) b.className = c })
+        if (s.phase === 'countdown' && !this.keyAt) this.keyAt = performance.now()
+        const key = s.phase === 'countdown' ? Math.sin(Math.min(1, (performance.now() - this.keyAt) / SWEEP_MS) * Math.PI) : 0
+        const lit = Math.round(Math.max(0, Math.min(1, Math.max(s.rpm01, key))) * REVS)
+        for (; this.lit < lit; this.lit++) this.revs[this.lit].classList.add('on')
+        for (; this.lit > lit; this.lit--) this.revs[this.lit - 1].classList.remove('on')
         m.toggle(this.dash, 'shift', s.rpm01 > .95 && s.phase === 'race')
-        m.fill('nitro', this.nitro, s.nitro)
-        m.toggle(this.nitroBox, 'burn', s.nitroActive); m.toggle(this.nitroBox, 'full', s.nitro > .985)
+        const fuel = Math.round(Math.min(1, Math.max(s.nitro, key)) * 200) / 200
+        if (m.changed('fuel', fuel)) this.fuel.style.strokeDashoffset = String((NITRO_LEN * (1 - fuel)).toFixed(1))
+        m.toggle(this.dash, 'burn', s.nitroActive); m.toggle(this.dash, 'full', s.nitro > .985)
 
         this.drawDamage(s.damage)
         m.toggle(this.draft, 'on', s.slipstream > .25 && s.phase === 'race')
@@ -155,8 +169,8 @@ export class Hud implements RaceHud {
         const l = s.launch
         m.toggle(this.launch, 'on', !!l && s.phase === 'countdown')
         if (l) {
-            if (m.changed('zone', l.zone.join())) { this.launchZone.style.left = `${l.zone[0] * 100}%`; this.launchZone.style.width = `${(l.zone[1] - l.zone[0]) * 100}%` }
-            m.fill('launch', this.launchRev, l.rev)
+            const rev = Math.round(l.rev * LAUNCH)
+            if (m.changed('launch', rev + l.zone.join())) this.launchBlocks.forEach((b, i) => { const c = `${(i + .5) / LAUNCH >= l.zone[0] && (i + .5) / LAUNCH <= l.zone[1] ? 'zone' : ''}${i < rev ? ' on' : ''}`; if (b.className !== c) b.className = c })
             m.toggle(this.launch, 'good', l.rev >= l.zone[0] && l.rev <= l.zone[1])
         }
         this.map.draw(s.cars, performance.now())
@@ -174,6 +188,31 @@ export class Hud implements RaceHud {
             const a = r.gapMs === null ? null : Math.abs(r.gapMs) / 1000
             g.gap.set(r.isPlayer ? '' : r.out ? 'Out' : r.wrecked ? 'Wrecked' : a === null ? '' : `${r.gapMs! < 0 ? '−' : '+'}${a < 10 ? a.toFixed(1) : Math.round(a)}`)
         })
+    }
+    /** Who it was, once the new order is known. */
+    private sayPass(order: HudStanding[]): void {
+        const { from, to } = this.passed!, me = order.findIndex(r => r.isPlayer), up = to < from, other = order[up ? me + 1 : me - 1]
+        this.passed = null
+        if (Math.abs(to - from) === 1 && other) this.pop(up ? `Passed ${other.name}` : `${other.name} got you`, 'up', up ? 'pass' : 'lost')
+        else this.pop(`${up ? 'Up' : 'Down'} ${Math.abs(to - from)} places`, 'up', up ? 'pass' : 'lost')
+    }
+    /** A sprint has no laps: how you do against the best time, at every quarter. */
+    private drawSplit(s: HudState): void {
+        const q = Math.floor(s.progress * 4)
+        if (q === this.quarter) return
+        this.quarter = q
+        const g = s.ghosts[0]
+        if (g && q > 0 && q < 4 && s.phase === 'race') this.showSplit(['', 'First quarter', 'Halfway', 'Last quarter'][q], s.raceTimeMs, g.deltaMs)
+    }
+    /** The split board under the clock: what, the time, and the difference in green or red. */
+    private showSplit(what: string, ms: number, delta: number | null, best = false): void {
+        const box = this.split
+        box.replaceChildren(); box.className = 'hud-split'; void box.offsetWidth
+        el('span', '', box, what); el('b', '', box, clock(ms))
+        if (delta) el('i', delta < 0 ? 'up' : 'down', box, `${delta < 0 ? '−' : '+'}${Math.abs(delta / 1000).toFixed(2)}`)
+        box.classList.add('on'); box.classList.toggle('best', best)
+        const mine = box.firstElementChild
+        this.later(() => { if (box.firstElementChild === mine) box.classList.remove('on') }, 4200)
     }
     private drawDamage(d: HudDamage): void {
         const worst = Math.max(d.front, d.rear, d.left, d.right, d.engine, ...d.tyres.map(t => 1 - t))
@@ -220,8 +259,8 @@ export class Hud implements RaceHud {
                 this.combo.classList.add(e.lost ? 'lost' : 'bank')
                 break
             case 'takedown': this.shout('Takedown', e.victim, 'hot', 2000); break
-            case 'place': this.posBox.classList.remove('gain', 'lose'); void this.posBox.offsetWidth; this.posBox.classList.add(e.to < e.from ? 'gain' : 'lose'); break
-            case 'lap': this.pop(`${clock(e.lapMs)}${e.lap > 1 && e.deltaMs ? ` (${e.deltaMs < 0 ? '−' : '+'}${Math.abs(e.deltaMs / 1000).toFixed(2)})` : ''}`, 'clock', e.best ? 'big best' : 'big'); break
+            case 'place': this.passed = { from: e.from, to: e.to }; this.posBox.classList.remove('gain', 'lose'); void this.posBox.offsetWidth; this.posBox.classList.add(e.to < e.from ? 'gain' : 'lose'); break
+            case 'lap': this.showSplit(e.best ? 'Best lap' : `Lap ${e.lap}`, e.lapMs, e.lap > 1 ? e.deltaMs : null, e.best); break
             case 'finalLap': this.shout('Final lap', '', 'ink', 1900); break
             case 'police': {
                 const text = { spotted: 'Police', interceptor: 'Interceptor', roadblock: '', spikes: '', escaped: 'You lost them', wrecked: '' }[e.what]
@@ -259,12 +298,14 @@ export class Hud implements RaceHud {
     }
     private later(fn: () => void, ms: number): void { const id = window.setTimeout(() => { this.timers.delete(id); fn() }, ms); this.timers.add(id) }
 
+    /** One light and one number a second, then all green. */
     countdown(n: number): void {
         const l = this.lights
         l.classList.add('on'); l.classList.toggle('go', n === 0)
         l.querySelectorAll('i').forEach((x, i) => x.classList.toggle('on', n === 0 || i < 4 - n))
         const b = l.querySelector('b')!
-        b.textContent = n === 0 ? 'Go!' : ''
+        b.textContent = n === 0 ? 'Go!' : n > 0 ? String(n) : ''
+        b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit')
         if (n <= 0) this.later(() => l.classList.remove('on', 'go'), n < 0 ? 0 : 900)
     }
 
@@ -274,11 +315,12 @@ export class Hud implements RaceHud {
     showPause(h: PauseHandlers): void { this.hidePause(); this.pauseEl.classList.add('on'); this.stopPause = pauseMenu(this.pauseEl, h, () => this.hidePause()) }
     hidePause(): void { this.stopPause?.(); this.stopPause = null; this.pauseEl.classList.remove('on'); this.pauseEl.replaceChildren() }
     showFinish(f: FinishInfo): void {
+        last.results = f.results
         const key = JSON.stringify(f.results.map(r => [r.place, r.name, r.timeMs === null, r.out])) + f.pending
         if (this.memo.changed('fin', key)) finishCard(this.finishEl, f, this.opts.sprint)
         if (!this.finishEl.classList.contains('on')) { this.finishEl.className = `hud-finish on${f.place === 1 && !f.busted ? ' win' : ''}${f.busted ? ' bust' : ''}`; this.play.classList.add('off'); this.banner.classList.remove('on') }
     }
-    hideFinish(): void { this.spotted = false; this.finishEl.className = 'hud-finish'; this.memo.changed('fin', ''); this.play.classList.remove('off') }
+    hideFinish(): void { this.spotted = false; this.quarter = this.keyAt = 0; this.finishEl.className = 'hud-finish'; this.memo.changed('fin', ''); this.play.classList.remove('off') }
     setVisible(v: boolean): void { if (this.memo.changed('vis', v)) this.play.classList.toggle('hide', !v) }
     dispose(): void {
         this.hidePause()

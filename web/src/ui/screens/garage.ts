@@ -1,26 +1,29 @@
 // Your car in the workshop. A place with one thing at a time: you walk in and see the car, choose what to do, the camera
 // goes there and only that set of tiles is on screen; Back walks out again.
-import type { CarDef, CosmeticOption, CosmeticSlot, Cosmetics, OwnedCar, Part, PartOffer, UpgradeSlot } from '../../shared/types'
-import { UPGRADE_SLOTS } from '../../shared/types'
+import type { CarDef, CosmeticOption, CosmeticSlot, Cosmetics, OwnedCar, Part, PartOffer, Tier, UpgradeSlot } from '../../shared/types'
 import { api } from '../../net/api'
 import { fmtCash, h, fill, countUp, plural, svg } from '../dom'
 import { icon, type IconName } from '../art/icons'
 import { focusFirst } from '../focus'
 import { hints } from '../hints'
-import { GRADE_COLOR, optionArt, partArt } from '../art/parts'
-import { art, pips, pr, STATS, statBars } from '../kit'
+import { GRADE_COLOR, optionArt } from '../art/parts'
+import { classBadge } from '../art/posters'
+import { art, pips, powerDial, pr, seg, statBars, STATS, strip, type StatBars } from '../kit'
 import { go, type Screen } from '../nav'
-import { activeCar, buildName, carDef, catalog, fittedPart, me, setMe, slotsInReach, store, subscribe, tradePrice } from '../state'
+import { activeCar, bestBuy, buildName, carDef, catalog, fittedPart, me, setMe, slotsInReach, store, subscribe, TIER_NAMES, TIERS, tradePrice, type Buy } from '../state'
+import { trait } from '../traits'
+import { buyRow } from '../buyRow'
 import { sfx } from '../sfx'
 import { confirm, toast } from '../dialog'
 import { openGemShop } from '../gemshop'
 import { carThumb } from '../stage/thumbs'
+import { partPic } from '../stage/partPic'
 import type { ShotName } from '../stage/shots'
 import { stage } from '../stage/stage'
 import { benchInsets, carTitle, carView, className } from './bench'
 
 type Room = 'hub' | 'parts' | 'shelf' | 'style' | 'group' | 'cars'
-export interface GarageArg { room?: Room, slot?: UpgradeSlot }
+export interface GarageArg { room?: Room, slot?: UpgradeSlot, /** a part id: walk straight up to it */ part?: string }
 
 const GROUPS: { id: string, name: string, icon: IconName, slots: { slot: CosmeticSlot, name: string, swatch?: boolean }[] }[] = [
     { id: 'paint', name: 'Paint', icon: 'paint', slots: [{ slot: 'paint', name: 'Colour', swatch: true }, { slot: 'finish', name: 'Finish' }] },
@@ -47,6 +50,7 @@ export function garageScreen(arg?: unknown): Screen {
     let group = GROUPS[0]
     let trying: CosmeticOption | null = null
     let looking: string | null = null          // collection: the car on show
+    let tier: Tier | 'all' = 'all'             // collection: the class on show
     let busy = false
     let shownPR = activeCar().pr
     let stopCount = () => {}, swapped = 0
@@ -56,32 +60,42 @@ export function garageScreen(arg?: unknown): Screen {
     const view = carView('garage')
 
     const title = h('div.title-box'), side = h('aside.side'), row = h('div.row.scroll-x'), crumb = h('div.crumb')
-    const dock = h('div.dock', crumb, row, hints(['select', 'back', 'look', 'rev'], { back: () => leave(), rev: on => view.rev.hold(on) }))
+    const dock = h('div.dock', crumb, strip(row), hints(['select', 'back', 'look', 'rev'], { back: () => leave(), rev: on => view.rev.hold(on) }))
     const el = h('section.bench.garage', title, side, dock)
     row.addEventListener('pointerleave', () => { if (room === 'shelf' && hovered) { hovered = null; shelfSide() } })
-    row.addEventListener('wheel', e => { if (!e.deltaX) row.scrollLeft += e.deltaY }, { passive: true })
 
     // ---------------------------------------------------------------- the way in
     function hubCards(): HTMLElement[] {
-        const can = slotsInReach().length, left = UPGRADE_SLOTS.some(s => fittedPart(s).grade < 4)
-        const forSale = catalog().cars.filter(c => !c.comingSoon && !me().cars.some(o => o.carId === c.id)).sort((x, y) => x.price - y.price)[0]
-        const card = (id: string, ic: IconName, name: string, note: string, act: () => void, hot = false) =>
-            h('button.card.big', { 'data-sfx': 'none', 'data-first': id === 'parts', onclick: () => { sfx.slide(); act() } }, icon(ic), h('b.d4', name), h('span.note', { class: hot ? 'hot' : '' }, note))
+        const buy = bestBuy(), mine = car(), def0 = def(), cos = mine.cosmetics
+        const forSale = catalog().cars.filter(c => !c.comingSoon && !me().cars.some(o => o.carId === c.id)).sort((x, y) => x.price - y.price)
+        const next = forSale.filter(c => c.price <= me().cash).pop() ?? forSale[0], other = [...me().cars].sort((x, y) => y.pr - x.pr).find(c => c !== mine) ?? mine
+        const soon = catalog().cars.find(c => c.comingSoon) ?? def0
+        const card = (id: string, pic: HTMLElement, name: string, note: string, act: () => void, hot = false) =>
+            h('button.card.place', { 'data-sfx': 'none', 'data-first': id === 'parts', onclick: () => { sfx.slide(); act() } }, h('span.place-pic', { class: id }, pic), h('b.d3', name), h('span.note', { class: hot ? 'hot' : '' }, note))
+        const thumb = (id: string, c: Cosmetics) => carThumb({ carId: id, visual: carDef(id)!.visual, cosmetics: c })
         return [
-            card('parts', 'tune', 'Tune', can ? 'Better parts you can afford' : left ? 'Save up for the next part' : 'Elite parts everywhere', () => enter('parts'), can > 0),
-            card('style', 'paint', 'Style', 'Paint, wheels, body kits', () => enter('style')),
-            card('cars', 'cars', 'Your cars', plural(me().cars.length, 'car'), () => enter('cars')),
-            card('shop', 'dealer', 'Dealership', forSale ? `${forSale.name}, ${fmtCash(forSale.price)}` : 'You own them all', () => void go('dealership')),
+            card('parts', partPic(buy?.slot ?? 'engine', buy?.part ?? fittedPart('engine'), def0), 'Tune', !buy ? 'Elite parts everywhere' : buy.can ? `Up to ${plural(buy.gain, 'PR', 'PR')} more, right now` : `Next part from ${fmtCash(buy.cost)}`, () => enter('parts'), !!buy?.can),
+            card('style', h('span.kit-pic', { style: { '--paint': cos.paint } }, svg(optionArt('rims', cos.rims, cos.paint, cos.rimColor))), 'Style', 'Paint, wheels, body kits', () => enter('style')),
+            card('cars', thumb(other.carId, other.cosmetics), 'Your cars', plural(me().cars.length, 'car'), () => enter('cars')),
+            card('shop', next ? thumb(next.id, next.defaultCosmetics) : carThumb({ carId: soon.id, visual: soon.visual, cosmetics: soon.defaultCosmetics, covered: true }), 'Dealership', next ? `${next.name}, ${fmtCash(next.price)}` : 'You own them all', () => void go('dealership', next?.id), !!next && next.price <= me().cash),
         ]
     }
+    const dial = powerDial()
     function hubSide(): void {
-        const bars = statBars()
-        bars.set(car().stats)
-        fill(side, h('header.side-head', h('h2.d3', buildName())), h('p.dim.side-text', BUILD_NOTE[buildName()]), bars.el)
+        const s = car().stats, fig = (i: number) => { const d = STATS[i], [n, unit] = d.fmt(d.get(s)).split(' '); return h('div', h('b', n, unit ? h('small', unit) : null), h('span.dim', d.name)) }
+        fill(side, dial.el, h('div.build', h('h2.d3', buildName()), h('p.dim.side-text', BUILD_NOTE[buildName()])), h('div.figures', [0, 1, 2, 3].map(fig)), nextPart(bestBuy(), 'Next part'))
+        dial.set(car().pr, def().maxPR)
     }
+    /** What to buy next, one click away. */
+    const nextPart = (b: Buy | null, label: string) => b && buyRow(b, label, () => { sfx.slide(); slot = b.slot; enter('shelf'); chosen = b.part; render() })
     function groupCards(): HTMLElement[] {
-        return GROUPS.map(g => h('button.card.big.small', { 'data-sfx': 'none', 'data-first': g === group, onpointerenter: () => { if (room === 'style') look(g.slots[0].slot) }, onfocus: () => look(g.slots[0].slot), onclick: () => { sfx.click(); group = g; enter('group') } },
-            icon(g.icon), h('b.d4', g.name)))
+        return GROUPS.map(g => h('button.card.place.small', { 'data-sfx': 'none', 'data-first': g === group, onpointerenter: () => { if (room === 'style') look(g.slots[0].slot) }, onfocus: () => look(g.slots[0].slot), onclick: () => { sfx.click(); group = g; enter('group') } },
+            h('span.place-pic', { class: g.id }, groupArt(g)), h('b.d4', g.name)))
+    }
+    /** what the car wears now, one drawing per group */
+    function groupArt(g: typeof GROUPS[number]): Node {
+        const c = car().cosmetics, s = g.slots[0].slot
+        return g.id === 'paint' ? h('i.big-swatch', { style: { '--c': c.paint } }) : svg(g.id === 'extras' ? optionArt('nitroColor', c.nitroColor, c.paint, c.rimColor) : optionArt(s, c[s], c.paint, c.rimColor))
     }
     function enter(r: Room): void {
         if (trying) undo()
@@ -110,41 +124,48 @@ export function garageScreen(arg?: unknown): Screen {
 
     /** Tune: what is on the car now. Pick a slot to see what else there is. */
     function partCards(): HTMLElement[] {
-        const reach = slotsInReach()
+        const best = bestBuy()?.slot
         return catalog().upgradeSlots.map(u => {
-            const p = fittedPart(u.slot), show = () => { if (room === 'parts' && slot !== u.slot) { slot = u.slot; look(slot); partSide() } }
+            const p = fittedPart(u.slot), buy = bestBuy(u.slot), show = () => { if (room === 'parts' && slot !== u.slot) { slot = u.slot; look(slot); partSide() } }
             return h('button.card.part', { 'data-sfx': 'none', 'data-first': u.slot === slot, style: { '--a': GRADE_COLOR[p.grade] }, onpointerenter: show, onfocus: show, onclick: () => { slot = u.slot; sfx.slide(); enter('shelf') } },
-                art(partArt(u.slot, p.kind)),
-                h('span.card-name', u.name), pips(p.grade, reach.includes(u.slot)),
-                h('span.card-sub', p.grade > 1 ? `${p.gradeName} ${p.name}` : p.name))
+                h('span.tile-pic', partPic(u.slot, p, def())), u.slot === best && buy?.can ? h('span.tag.money.in-use', 'Best buy') : null,
+                h('span.card-name', u.name), pips(p.grade, !!buy?.can),
+                h('span.card-sub', p.grade ? p.gradeName : 'Factory'))
         })
     }
-    const partBars = statBars()
+    /** The slot you point at, and what the best part you can pay for would do to this car. */
     function partSide(): void {
-        const u = slotInfo(), p = fittedPart(slot)
-        partBars.set(car().stats)
-        fill(side, h('header.side-head', h('h2.d3', u.name), h('p.levels', h('span', p.gradeName))), h('p.dim.side-text', p.grade ? `${p.name}. ${p.description}` : u.description), partBars.el)
+        const u = slotInfo(), p = fittedPart(slot), buy = bestBuy(slot), bars = barsFor()
+        bars.set(car().stats, buy ? offer(buy.part).stats : null)
+        fill(side, h('header.side-head', h('h2.d3', u.name), h('p.levels', h('span', p.grade ? `${p.gradeName} ${p.name}` : p.name))), h('p.dim.side-text', p.grade ? p.description : u.description), bars.el,
+            buy ? h('p.side-note.small', 'What the part below does to your car.') : h('p.using', icon('check'), 'As good as it gets'), nextPart(buy, buy?.can ? 'Best you can pay for' : 'Save up for'))
     }
 
     /** The shelf: every part for one slot. Hovering shows what it does to this car. */
-    const list = (words: string[] | null, dir: string) => (words ?? []).map(w => h('span', { class: dir }, w))
+    const list = (words: string[] | null, dir: string) => words?.length ? h('span', { class: dir }, words.map((w, i) => i ? w.toLowerCase() : w).join(', ')) : null
     function shelfCards(): HTMLElement[] {
-        return slotInfo().parts.map(p => {
+        const parts = slotInfo().parts, sel = chosen ?? fittedPart(slot)
+        const tile = (p: Part) => {
             const o = offer(p), on = isFitted(p)
             const point = () => { if (hovered !== p) { hovered = p; shelfSide() } }
             return h('button.card.shelf', {
-                class: p.grade > 1 && p.kind === slotInfo().parts[2].kind ? 'grade-start' : '', 'aria-pressed': p === (chosen ?? fittedPart(slot)), 'data-sfx': 'none', 'data-first': on, style: { '--a': GRADE_COLOR[p.grade] },
+                class: p.grade < 2 ? 'plain' : '', 'aria-pressed': p === sel, 'data-sfx': 'none', 'data-first': on, style: { '--a': GRADE_COLOR[p.grade] }, 'aria-label': `${p.gradeName} ${p.name}`,
                 onpointerenter: point, onfocus: () => { if (document.documentElement.dataset.input === 'keys') point() }, onclick: () => void choosePart(p),
             },
-                art(partArt(slot, p.kind)), on ? h('span.tag.hot.in-use', 'Fitted') : o.owned && p.grade ? h('span.tag.in-use', 'Yours') : null,
-                h('span.card-grade', p.grade > 1 ? p.gradeName : ''), h('span.card-name', p.name),
-                h('span.traits', p.grade === 1 ? h('span.plain', 'All-round') : [list(p.good, 'up'), list(p.bad, 'down')]),
-                h('span.card-price', { class: !o.owned && o.price > me().cash ? 'short' : '' }, o.owned ? (p.grade || on ? '' : 'Free') : fmtCash(o.price)))
+                h('span.tile-pic', partPic(slot, p, def())), on ? h('span.tag.hot.in-use', 'Fitted') : o.owned && p.grade ? h('span.tag.light.in-use', 'Yours') : null,
+                h('span.card-name', p.name), h('span.traits', p.grade < 2 ? h('span.plain', p.grade ? 'All-round' : 'Stock') : [list(p.good, 'up'), list(p.bad, 'down')]))
+        }
+        // both kinds of a grade cost the same and give the same PR, so that stands above them once
+        return [0, 1, 2, 3, 4].map(g => {
+            const kinds = parts.filter(p => p.grade === g), o = offer(kinds[0]), gain = o.pr - car().pr
+            return h('div.rack', { class: `g${g}`, style: { '--a': GRADE_COLOR[g] } },
+                h('header', h('b', g ? kinds[0].gradeName : 'Factory'), gain ? h('span', { class: gain > 0 ? 'up' : 'down' }, `${gain > 0 ? '+' : '−'}${Math.abs(gain)}`, h('i', ' PR')) : null, g ? h('span.cost', { class: o.price > me().cash ? 'short' : '' }, fmtCash(o.price)) : null),
+                h('div.rack-tiles', kinds.map(tile)))
         })
     }
-    let shelfBars = { slot: '' as UpgradeSlot | '', bars: partBars }
+    let shelfBars = { slot: '' as UpgradeSlot | '', bars: statBars() }
     /** Only the stats the parts of this slot can change. */
-    function barsFor(): typeof partBars {
+    function barsFor(): StatBars {
         if (shelfBars.slot !== slot) {
             const all = slotInfo().parts.map(p => offer(p).stats)
             shelfBars = { slot, bars: statBars(d => STATS.includes(d) && new Set(all.map(s => d.fmt(d.get(s)))).size > 1) }
@@ -160,14 +181,17 @@ export function garageScreen(arg?: unknown): Screen {
             h('header.side-head', h('h2.d3', p.name), h('p.levels', { style: { '--a': GRADE_COLOR[p.grade] } }, p.grade > 1 ? h('b.grade', p.gradeName) : null)),
             h('p.dim.side-text', p.description),
             bars.el,
-            h('div.pr-step', pr(car().pr), o.pr !== car().pr ? [icon('next'), pr(o.pr, o.pr > car().pr ? 'up' : 'down')] : on ? null : h('span.dim.same', 'Same PR, different car')),
+            on ? null : h('div.pr-step', pr(car().pr), icon('next'), pr(o.pr, o.pr > car().pr ? 'up' : o.pr < car().pr ? 'down' : ''),
+                o.pr === car().pr ? h('span.dim.same', 'Same PR, other character') : h('b.by', { class: o.pr > car().pr ? 'up' : 'down' }, `${o.pr > car().pr ? '+' : '−'}${Math.abs(o.pr - car().pr)}`)),
             h('div.grow'),
             on ? [h('p.using', icon('check'), 'On your car'), p.grade ? sell(p) : null]
                 : o.owned ? [h('button.btn.lg.hot.wide', { 'data-sfx': 'none', 'data-buy': true, onclick: () => void fit(p) }, p.grade ? 'Fit it' : 'Back to factory'), p.grade ? sell(p) : null]
-                    : [o.price > cash && swap > cash
-                        ? [h('p.short-note', `You need ${fmtCash(swap - cash)} more.`), h('button.btn.lg.hot.wide', { onclick: () => void go('map', {}) }, icon('flag'), 'Race for cash')]
-                        : o.price <= cash ? h('button.btn.lg.hot.wide', { 'data-sfx': 'none', 'data-buy': true, onclick: () => void fit(p) }, 'Buy', h('span.price', fmtCash(o.price))) : h('p.short-note', `You need ${fmtCash(o.price - cash)} more to keep both.`),
-                    now.grade && swap <= cash ? h('button.btn.wide.trade', { class: o.price <= cash ? 'soft' : 'lg hot', 'data-sfx': 'none', title: `Sells your ${now.gradeName} ${now.name} for ${fmtCash(offer(now).sell)}`, onclick: () => void fit(p, true) }, 'Trade in your old one', h('span.price', swap >= 0 ? fmtCash(swap) : `+${fmtCash(-swap)}`)) : null])
+                    : o.price > cash && swap > cash
+                        ? h('button.btn.lg.hot.wide', { onclick: () => void go('map', {}) }, h('span', 'Race for cash', h('span.sub', `You need ${fmtCash(swap - cash)} more`)))
+                        : [o.price > cash ? h('p.short-note', `${fmtCash(o.price - cash)} short to keep both.`) : null,
+                            h('div', { class: now.grade && o.price <= cash ? 'pair' : '' },
+                                o.price <= cash ? h('button.btn.lg.hot.wide', { 'data-sfx': 'none', 'data-buy': true, onclick: () => void fit(p) }, 'Buy', h('span.price', fmtCash(o.price))) : null,
+                                now.grade && swap <= cash ? h('button.btn.lg.wide', { class: o.price <= cash ? 'soft' : 'hot', 'data-sfx': 'none', title: `Sells your ${now.gradeName} ${now.name} for ${fmtCash(offer(now).sell)}`, onclick: () => void fit(p, true) }, 'Trade in', h('span.price', swap >= 0 ? fmtCash(swap) : `+${fmtCash(-swap)}`)) : null)])
         requestAnimationFrame(() => benchInsets(side, dock))
     }
     async function choosePart(p: Part): Promise<void> {
@@ -176,6 +200,7 @@ export function garageScreen(arg?: unknown): Screen {
         if (again && !offer(p).owned && offer(p).price <= me().cash) return fit(p)
         sfx.click()
         chosen = p
+        hovered = null
         render()
     }
     /** Buys it if needed and puts it on the car. */
@@ -195,7 +220,7 @@ export function garageScreen(arg?: unknown): Screen {
     }
     async function sellPart(p: Part): Promise<void> {
         const o = offer(p), on = isFitted(p)
-        if (busy || !await confirm({ title: `Sell the ${p.name}?`, yes: [`Sell for ${fmtCash(o.sell)}`], text: h('p', `You paid ${fmtCash(o.price)}. ${on ? `Your car goes back to its factory part, and to PR ${offer(slotInfo().parts[0]).pr}.` : 'It is not on your car, so nothing changes there.'}`) })) return
+        if (busy || !await confirm({ title: `Sell the ${p.name}?`, yes: [`Sell for ${fmtCash(o.sell)}`], text: h('p', `You paid ${fmtCash(o.price)}. ${on ? `Your car goes back to its factory part, and to PR\u00a0${offer(slotInfo().parts[0]).pr}.` : 'It is not on your car, so nothing changes there.'}`) })) return
         busy = true
         try { setMe(await api.sellPart(car().carId, p.id)); sfx.cash(); toast(`Sold for ${fmtCash(o.sell)}`, 'good') } catch { /* toast shown */ }
         busy = false
@@ -279,12 +304,15 @@ export function garageScreen(arg?: unknown): Screen {
     }
 
     // ---------------------------------------------------------------- collection
+    const classes = seg<Tier | 'all'>([{ id: 'all', label: 'All' }, ...TIERS.map(t => ({ id: t, label: [art(classBadge(t), 'art badge'), TIER_NAMES[t]] }))], 'all', t => { tier = t; render(); row.scrollLeft = 0 })
     function carCards(): HTMLElement[] {
+        // the fastest in front
+        const list = me().cars.filter(c => tier === 'all' || carDef(c.carId)!.tier === tier).sort((a, b) => b.pr - a.pr)
         return [
-            ...me().cars.map(c => {
-                const d = carDef(c.carId)!, on = c.carId === me().activeCarId
-                return h('button.card.owned', { 'aria-pressed': (looking ?? me().activeCarId) === c.carId, 'data-first': on, onclick: () => show(c) },
-                    carThumb({ carId: c.carId, visual: d.visual, cosmetics: c.cosmetics }), h('span.card-name', d.name), pr(c.pr), on ? h('span.tag.hot.in-use', 'Racing') : null)
+            ...list.map(c => {
+                const d = carDef(c.carId)!, on = c.carId === me().activeCarId, t = trait(d)
+                return h('button.card.owned', { 'aria-pressed': (looking ?? me().activeCarId) === c.carId, 'data-first': on, onclick: () => { if (looking === c.carId && document.documentElement.dataset.input === 'keys' && !on) side.querySelector<HTMLElement>('[data-buy]')?.focus({ preventScroll: true }); else show(c) } },
+                    carThumb({ carId: c.carId, visual: d.visual, cosmetics: c.cosmetics }), h('span.card-name', d.name), pr(c.pr), h('span.card-trait', icon(t.icon), t.name), on ? h('span.tag.hot.in-use', 'Racing') : null)
             }),
             h('button.card.owned.more', { onclick: () => void go('dealership') }, icon('plus'), h('span.card-name', 'Buy a car')),
         ]
@@ -298,11 +326,11 @@ export function garageScreen(arg?: unknown): Screen {
     }
     function carSide(): void {
         const id = looking ?? me().activeCarId, c = me().cars.find(x => x.carId === id)!, d = carDef(id)!, on = id === me().activeCarId
-        const bars = statBars()
-        bars.set(on ? c.stats : activeCar().stats, on ? null : c.stats)
+        const bars = statBars(x => !x.name.startsWith('Nitro'))
+        bars.set(c.stats, null, on ? null : activeCar().stats)
         fill(side,
-            h('header.side-head', h('h2.d3', d.name), h('p.levels', h('span', `${className(d)} class, up to PR ${d.maxPR}`))),
-            h('p.dim.side-text', on ? d.description : `Compared with your ${def().name}:`), bars.el, h('div.grow'),
+            h('header.side-head', h('h2.d3', `${className(d)} class`), h('p.levels', h('span', `up to PR ${d.maxPR}`))),
+            h('p.side-line', trait(d).line), bars.el, on ? null : h('p.small.legend', h('i'), `Your ${def().name}, PR ${car().pr}`), h('div.grow'),
             on ? h('p.using', icon('check'), 'This is the car you race') : h('button.btn.lg.hot.wide', { 'data-buy': true, onclick: () => void choose(id) }, 'Race this car'))
     }
     async function choose(id: string): Promise<void> {
@@ -320,11 +348,12 @@ export function garageScreen(arg?: unknown): Screen {
         view.showPart(room === 'parts' || room === 'shelf' ? name : null, fittedPart(slot))
         el.classList.toggle('closeup', !WIDE.has(name))
     }
+    let titled = ''
     function render(moved = false): void {
         const keep = document.activeElement instanceof HTMLElement && row.contains(document.activeElement) ? [...row.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement) : -1
         const scroll = moved ? 0 : row.scrollLeft
         const id = room === 'cars' && looking ? looking : car().carId, d = carDef(id)!, now = me().cars.find(c => c.carId === id)!.pr
-        fill(title, carTitle(d, now))
+        if (titled !== id + now) { fill(title, carTitle(d, now)); if (!titled.startsWith(id)) title.classList.add('land'); else title.classList.remove('land'); titled = id + now }
         if (now !== shownPR && id === car().carId) {
             stopCount()
             const plate = title.querySelector<HTMLElement>('.pr')!
@@ -334,7 +363,7 @@ export function garageScreen(arg?: unknown): Screen {
         if (id === car().carId) shownPR = now
         el.dataset.room = room
         const name = { hub: '', parts: 'Tune', shelf: slotInfo().name, style: 'Style', group: group.name, cars: 'Your cars' }[room]
-        fill(crumb, name ? h('button', { 'data-sfx': 'none', onclick: () => leave() }, icon('back'), h('b.d4', name)) : null)
+        fill(crumb, name ? [h('button', { 'data-sfx': 'none', onclick: () => leave() }, icon('back'), h('b.d4', name)), room === 'cars' && me().cars.length > 8 ? classes : null] : null)
         if (room === 'hub') { fill(row, hubCards()); hubSide(); if (moved) look('hero') }
         else if (room === 'parts') { fill(row, partCards()); partSide(); if (moved) look(slot) }
         else if (room === 'shelf') { fill(row, shelfCards()); shelfSide(); if (moved) look(slot) }
@@ -356,6 +385,7 @@ export function garageScreen(arg?: unknown): Screen {
             view.arrive()
             stage().show(view)
             render(true)
+            if (a.part) { chosen = slotInfo().parts.find(p => p.id === a.part) ?? null; render() }
         },
         back: leave,
         rev: on => view.rev.hold(on),

@@ -75,7 +75,7 @@ func Manifest(publicURL string) []hub.Game {
 
 - **10 tracks** on one map: the harbor, downtown, a canyon jump, a forest trail, an airfield, a great bridge to the islands and a mountain pass
 - **By day or by night**: night races pay more, but now and then the police is out
-- **14 cars** to buy and build your own way, with 49 parts per car, from a $0 hatch to a prototype that does over 400 km/h
+- **26 cars** to buy and build your own way, with 49 parts per car, from a $0 hatch and a work truck to a prototype that does over 400 km/h
 - Drifting, slipstream, nitro, shortcuts, and damage you can see and feel
 - **Multiplayer** with up to 6 players, AI fills the grid
 - Gems are optional: cash bundles, double-cash races and premium finishes. Everything is winnable with 0 gems.

@@ -2,11 +2,13 @@
 import { api } from '../net/api'
 import { GAME_SLUG, tellHub } from '../net/hub'
 import type { GhostTime, RaceOutcome, RaceReward, RaceSetup, RaceTime } from '../shared/types'
+import { last } from '../race/hud/last'
+import type { FinishInfo } from '../race/hud/state'
 import { h, sleep, svg } from './dom'
 import { closeDialogs, toast } from './dialog'
 import { TIPS } from './copy'
 import { go } from './nav'
-import { me, setMe, store, trackColor, trackGeo, trackMeta } from './state'
+import { carDef, cups, me, setMe, store, trackColor, trackGeo, trackMeta } from './state'
 import { settings, updateSettings } from './settings'
 import { stage } from './stage/stage'
 import { poster } from './art/posters'
@@ -22,8 +24,8 @@ export class StandingsFeed {
     set(s: Standing[]): void { this.standings = s; this.subs.forEach(f => f()) }
     on(f: () => void): () => void { this.subs.add(f); return () => { this.subs.delete(f) } }
 }
-/** `rival` is the best time of anybody else before this race. */
-export interface ResultsArg { rival: GhostTime | null, setup: RaceSetup, outcome: RaceOutcome, reward: RaceReward | null, feed: StandingsFeed | null }
+/** `rival` is the best time of anybody else before this race, `best` your own, `cups` how many you had on this map. */
+export interface ResultsArg { rival: GhostTime | null, best: number | null, cups: number, order: FinishInfo['results'] | null, setup: RaceSetup, outcome: RaceOutcome, reward: RaceReward | null, feed: StandingsFeed | null }
 
 let racing = false
 export const isRacing = (): boolean => racing
@@ -58,6 +60,7 @@ async function race(setup: RaceSetup, feed: StandingsFeed | null): Promise<void>
     await sleep(320)
     stage().stop()
     document.body.classList.add('racing')
+    last.results = null
     let outcome: RaceOutcome | null = null, found: GhostTime[] = []
     try {
         const { runRace, preloadRace } = await engine
@@ -85,9 +88,9 @@ async function race(setup: RaceSetup, feed: StandingsFeed | null): Promise<void>
             damage: outcome.damage, styleScore: Math.round(outcome.style?.score ?? 0), ghost: record ? outcome.ghost ?? undefined : undefined,
         })
     } catch { /* toast shown; the results say it was not confirmed */ }
-    const gems = me().player.gems
+    const gems = me().player.gems, had = cups(trackMeta(setup.trackId)!)
     try { setMe(await api.me()) } catch { /* keep the old state */ }
-    await go('results', { setup, outcome, reward, feed, rival: found.find(g => g.playerId !== me().player.id) ?? null } satisfies ResultsArg, true)
+    await go('results', { setup, outcome, reward, feed, best: best ?? null, cups: had, order: last.results, rival: found.find(g => g.playerId !== me().player.id) ?? null } satisfies ResultsArg, true)
     leave(root, loading.done)
     if (reward?.starUp) tellHub({ type: 'star', game: GAME_SLUG, stars: reward.stars })
     if (reward?.bounty || me().player.gems !== gems) tellHub({ type: 'wallet', gems: me().player.gems })
@@ -104,8 +107,11 @@ function loadingScreen(setup: RaceSetup): { el: HTMLElement, done: () => void } 
     const tip = first
         ? h('ul.load-keys', ([[['W', 'A', 'S', 'D'], 'to drive'], [['Shift'], 'for nitro'], [['Space'], 'to drift']] as [string[], string][]).map(([k, t]) => h('li', k.map(x => h('span.key', x)), t)))
         : h('p.load-tip.t1', TIPS[Math.floor(Math.random() * TIPS.length)])
+    const grid = [setup.you, ...setup.opponents, ...setup.remotes].sort((a, b) => a.grid - b.grid)
     const el = h('div.loading', { class: setup.time, style: { '--track': trackColor(setup.trackId) }, role: 'status' },
         h('div.load-art', svg(poster(setup.trackId, setup.time))),
+        // the grid as it stands on the road: two staggered rows, pole in front
+        h('ol.load-grid', { 'aria-label': 'Starting grid' }, grid.map((r, i) => h('li', { class: r === setup.you ? 'me' : '', style: { '--i': String(i) } }, h('b.n', String(i + 1)), h('span', h('b', r === setup.you ? 'You' : r.name), h('span', `${carDef(r.car.carId)?.name ?? ''} ${r.car.pr}`))))),
         h('div.load-panel',
             h('div.load-route', svg(routeArt(trackGeo(setup.trackId), 100, 100, 8, 5))),
             h('div.load-name', h('p.t1', t?.district), h('h1.d1', t?.name ?? setup.trackId),

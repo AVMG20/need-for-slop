@@ -1,6 +1,8 @@
 // Keyboard and gamepad navigation for the menus: arrows / d-pad / left stick move the focus to the nearest control in
 // that direction, Enter / A activates, Esc / B goes back, Q E / LB RB switch the main tabs, right stick moves the camera.
 
+import { sfx } from './sfx'
+
 type Dir = 'up' | 'down' | 'left' | 'right'
 const KEY_DIR: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }
 const FOCUSABLE = 'button:not(:disabled), input, [data-focus]'
@@ -48,6 +50,7 @@ function move(dir: Dir): void {
     }
     if (!best) return
     best.focus({ preventScroll: true })
+    sfx.tick()
     best.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
 }
 
@@ -77,10 +80,10 @@ export function installFocus(hooks: FocusHooks): void {
         const typing = e.target instanceof HTMLInputElement
         if (e.key === 'Escape') { e.preventDefault(); hooks.back(); return }
         if (typing) return
-        const dir = KEY_DIR[e.key]
-        if (dir) { setInput('keys'); e.preventDefault(); move(dir) }
-        else if (e.key === 'Tab') setInput('keys')
-        else if (e.key === 'Enter') { setInput('keys'); if (idle()) { e.preventDefault(); primary() } }
+        const dir = KEY_DIR[e.key], from = e.isTrusted ? 'keys' : 'pad'        // the gamepad sends keys of its own
+        if (dir) { setInput('keys', from); e.preventDefault(); move(dir) }
+        else if (e.key === 'Tab') setInput('keys', from)
+        else if (e.key === 'Enter') { setInput('keys', from); if (idle()) { e.preventDefault(); primary() } }
         else if (e.key === 'q' || e.key === 'Q') hooks.tab(-1)
         else if (e.key === 'e' || e.key === 'E') hooks.tab(1)
         else if (e.code === 'KeyR') { if (!e.repeat) hooks.rev(true) }

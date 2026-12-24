@@ -163,13 +163,18 @@ track uses go in their own GLB, loaded for that track only (`OWN` in `scenery/in
   Every part is bought by itself for its full price, in any order, and stays in the garage of that car; it can be sold for 75%
   (`SellShare`), also in one go when buying its replacement (trade-in). Rivals drive random kinds too.
   `bun tools/drive/parts.ts` measures laps with every kind and some whole builds: each should win somewhere, lose somewhere.
+  The part stands on the trolley in the garage as a 3D model (`tools/blender/cars/parts*.py` → `assets/models/parts/*.glb`, loaded
+  when the garage opens; `ui/stage/partModel.ts` picks the engine that fits the car) and the tiles show a cut-out picture of the
+  same model (`ui/stage/partPic.ts`).
 - **PR (power rating)** of a car = `basePR + (maxPR - basePR) × weighted grades`. Stats per slot: top speed and acceleration
   from engine/turbo/gearbox; grip and handling from tires/suspension; braking from brakes/tires; nitro from nitro.
   Saves from before there were parts had levels 0–5; `fromLevels` turns them into the nearest better part.
-- **Cars available now (14)**, fictional names only (no real brands): a free starter hatch (PR 100→190), 5 low-tier cars
-  ($8k–20k, up to PR 255), 4 mid cars ($42k–60k, up to 380), the Phantom ($150k, 340→500) and, for those who want to go on,
-  the Scythe ($220k, 530), Kami ($320k, 580) and Wraith ($450k, 600). A car worth its money costs about as much per PR as its
-  neighbours, or the balance test shows everybody buying the same one. Plus 18 **COMING SOON** cars, which rivals already drive.
+- **Cars available now (26)**, fictional names only (no real brands): 3 starters (the free Pip, PR 100→190, and two under $6k),
+  8 low-tier cars ($8k–24k, up to PR 258), 7 mid cars ($42k–70k, up to 392), the Regent ($110k, 455) as a step to the Phantom
+  ($150k, 340→500) and, for those who want to go on, the Oni ($170k, 510), Tempesta ($190k, 520), Scythe ($220k, 530), Kami
+  ($320k, 580), Leviathan ($380k, 590) and Wraith ($450k, 600). Nothing with a Phantom's power is cheaper than the Phantom,
+  because stars 4 and 5 ask for that one. A car worth its money costs about as much per PR as its neighbours, or the balance
+  test shows everybody buying the same one. Plus 6 **COMING SOON** cars, which rivals already drive.
 - **Tracks available now (10)** in `world.ts` + catalog, gates from PR 100 to 280 in the first round. Three more
   **COMING SOON** pins at the map edges.
 - **Power level of an event**: the player picks the AI power (`catalog.power`): from the track's `minPR` up to the

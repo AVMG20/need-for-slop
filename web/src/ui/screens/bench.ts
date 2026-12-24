@@ -18,7 +18,7 @@ export const dropCarViews = (): void => { views.clear() }
 export function carTitle(c: CarDef, prNow: number, extra?: Child): HTMLElement {
     return h('div.car-title',
         h('div.car-class', art(classBadge(c.tier)), h('span', c.maker)),
-        h('h1.d2', c.name),
+        h('h1.d2', h('span', c.name)),
         h('div.car-tags', pr(prNow), extra))
 }
 

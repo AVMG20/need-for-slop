@@ -335,7 +335,7 @@ def facing_in(P):
     return Q, N, T
 
 
-class Spyder(Roadster, Extras, Car):
+class Spyder(CleanSill, Roadster, Extras, Car):
     """Tiny roadster: wave-shaped wings over the wheels, pop-up lamps, wide mouth, tan cockpit and two roll hoops."""
     name = 'vela-spyder'
     projector, HALO = Street.projector, None
@@ -475,7 +475,7 @@ class Spyder(Roadster, Extras, Car):
         return [slot(0.10, 0.27, z) for z in (-1.24, -1.17, -1.10)] if k == 1 else [slot(0.25, 0.42, z) for z in (-1.20, -1.12, -1.04, -0.96)]
 
 
-class Shogun(SplitTub, Extras, Car):
+class Shogun(CleanSill, SplitTub, Extras, Car):
     """Twin-turbo grand tourer: long hood, visor-like black roof, wide hips, shield of four light bars, ring tail lamps."""
     name = 'kitsune-shogun'
     L, W, H, WB, R = 4.65, 1.88, 1.28, 2.70, 0.355

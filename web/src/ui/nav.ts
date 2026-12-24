@@ -44,7 +44,7 @@ export async function go(name: ScreenName, arg?: unknown, cut = false): Promise<
         current!.el.classList.add('out')
         sfx.slide()
         wipe.className = 'wipe cover'
-        await sleep(210)
+        await sleep(145)
         if (my !== seq) return
     }
     current?.destroy()

@@ -27,7 +27,7 @@ func TestCatalogShape(t *testing.T) {
 			t.Errorf("%s: max stats are not better than stock", car.ID)
 		}
 	}
-	if available != 14 || soon < 15 {
+	if available != 26 || soon != 6 {
 		t.Errorf("got %d available and %d coming-soon cars", available, soon)
 	}
 	starter, _ := Car(StarterCarID)

@@ -59,7 +59,25 @@ export function tradePrice(slot: UpgradeSlot, id: string): number {
     return shop[id].price - shop[activeCar().fitted[slot]].sell
 }
 /** The slots where you can pay for something better right now. */
-export const slotsInReach = (): UpgradeSlot[] => catalog().upgradeSlots.filter(s => { const now = fittedPart(s.slot).grade, shop = activeCar().shop; return !!shop && s.parts.some(p => p.grade > now && (shop[p.id].owned || tradePrice(s.slot, p.id) <= me().cash)) }).map(s => s.slot)
+export const slotsInReach = (): UpgradeSlot[] => catalog().upgradeSlots.filter(s => !!bestBuy(s.slot)?.can).map(s => s.slot)
+
+export interface Buy { slot: UpgradeSlot, part: Part, cost: number, gain: number, /** you have the cash */ can: boolean }
+/** The best next part for the car in use, in one slot or in all of them: the biggest step you can pay for, else the cheapest one to save for. */
+export function bestBuy(only?: UpgradeSlot): Buy | null {
+    const car = activeCar(), shop = car.shop, all: Buy[] = []
+    if (!shop) return null
+    for (const s of catalog().upgradeSlots) if (!only || s.slot === only) {
+        const now = fittedPart(s.slot).grade
+        for (const part of s.parts) if (part.grade > now) {
+            const cost = shop[part.id].owned ? 0 : tradePrice(s.slot, part.id)
+            all.push({ slot: s.slot, part, cost, gain: shop[part.id].pr - car.pr, can: cost <= me().cash })
+        }
+    }
+    const can = all.filter(b => b.can).sort((a, b) => b.gain - a.gain || a.cost - b.cost)
+    return can[0] ?? all.sort((a, b) => a.cost - b.cost || b.gain - a.gain)[0] ?? null
+}
+/** The kinds of cars the server puts on the grid at this power (carsForPower in internal/game/ai.go). */
+export const fieldFor = (power: number): CarDef[] => catalog().cars.filter(c => c.basePR <= power + 10 && power <= c.maxPR + 10)
 export const trackMeta = (id: string): TrackMeta | undefined => store.catalog?.tracks.find(t => t.id === id)
 export const trackGeo = (id: string): TrackGeo | undefined => TRACKS.find(t => t.id === id)
 export const isUnlocked = (t: TrackMeta): boolean => !t.comingSoon && me().bestPR >= t.minPR
@@ -70,7 +88,7 @@ export function difficulties(t: TrackMeta): Difficulty[] {
     const own = activeCar().pr, done = me().beaten[t.id] ?? 0
     return t.levels.map((l, level) => {
         const d = l.power - own, best = l.name === 'Brutal'
-        const note = d > 45 ? 'Far too fast for your car. Come back with upgrades.' : d > 12 ? 'Their cars are faster. Upgrade first, or drive the race of your life.'
+        const note = d > 45 ? 'Far too fast for your car. Upgrade first.' : d > 12 ? 'Faster cars than yours. Drive the race of your life.'
             : d > -12 ? best ? 'Cars like yours, driven by the best.' : 'Cars like yours. You have to drive well.' : d > -40 ? 'Your car is faster than theirs.' : 'Your car has outgrown these rivals.'
         return { label: l.name, note, level, power: l.power, beaten: l.power <= done }
     })
@@ -88,6 +106,13 @@ export const isCompleted = (t: TrackMeta): boolean => (me().beaten[t.id] ?? 0) >
 export function roundProgress(): { won: number, all: number, next: number | null } {
     const tracks = catalog().tracks.filter(t => !t.comingSoon), first = Math.min(...tracks.map(t => t.rounds[me().prestige + 1]?.minPR ?? Infinity))
     return { won: tracks.filter(isCompleted).length, all: tracks.length, next: Number.isFinite(first) ? first : null }
+}
+
+/** One cup for every level of every map: how many you have won in this round. */
+export const cups = (t: TrackMeta): number => t.comingSoon ? 0 : difficulties(t).filter(d => d.beaten).length
+export function cupProgress(): { won: number, all: number } {
+    const tracks = catalog().tracks.filter(t => !t.comingSoon)
+    return { won: tracks.reduce((n, t) => n + cups(t), 0), all: tracks.reduce((n, t) => n + t.levels.length, 0) }
 }
 
 /** The event a player should do next: a map that is not won yet, then the rivals still unbeaten, then anything. */

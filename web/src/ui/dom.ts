@@ -54,6 +54,8 @@ export function fmtTime(ms: number | null | undefined): string {
     const m = Math.floor(ms / 60000), s = Math.floor((ms % 60000) / 1000), c = Math.floor((ms % 1000) / 10)
     return `${m}:${String(s).padStart(2, '0')}.${String(c).padStart(2, '0')}`
 }
+/** A gap on a timing sheet: +1.23, −0.40, +1:02.3 */
+export const fmtGap = (ms: number): string => `${ms < 0 ? '−' : '+'}${Math.abs(ms) < 60_000 ? (Math.abs(ms) / 1000).toFixed(2) : fmtTime(Math.abs(ms))}`
 export const fmtKm = (m: number): string => (m / 1000).toFixed(1) + ' km'
 export function ordSuffix(n: number): string {
     const v = n % 100

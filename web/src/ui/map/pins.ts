@@ -5,7 +5,8 @@ import { DISTRICTS } from '../../shared/world'
 import { h, plural, rem, svg } from '../dom'
 import { icon } from '../art/icons'
 import { trackEmblem } from '../art/posters'
-import { catalog, isCompleted, isUnlocked, me, store, suggestedTrack, trackColor, trackGeo } from '../state'
+import { cupRow } from '../kit'
+import { catalog, cups, isUnlocked, store, suggestedTrack, trackColor, trackGeo } from '../state'
 import type { MapView } from './mapView'
 
 interface Label { el: HTMLElement, x: number, z: number, w: number, h: number }
@@ -46,7 +47,7 @@ export class Pins {
             if (t.id === next) p.el.dataset.first = ''; else delete p.el.dataset.first
             p.el.setAttribute('aria-label', `${t.name}, ${t.comingSoon ? 'coming soon' : open ? t.type : `locked until PR ${t.minPR}`}`)
             p.el.replaceChildren(h('span.emblem', !open && !t.comingSoon ? icon('lock') : svg(trackEmblem(t.id))), h('b', t.name),
-                ...(open && isCompleted(t) ? [h('span.won', { title: 'Won' }, icon('check'))] : open && !me().trackRecords[t.id] ? [h('span.new', 'New')] : !open && !t.comingSoon ? [h('span.need', `PR ${t.minPR}`)] : []),
+                ...(open ? [cupRow(cups(t), t.levels.length)] : !t.comingSoon ? [h('span.need', `PR ${t.minPR}`)] : []),
                 ...(lobbies ? [h('span.pin-lobby', { title: plural(lobbies, 'open lobby', 'open lobbies') }, icon('users'), String(lobbies))] : []))
             p.w = 0
         }
@@ -104,7 +105,7 @@ export class Pins {
             for (const [k, v] of [['x1', sx], ['y1', sy], ['x2', p.x], ['y2', p.y]] as const) p.line.setAttribute(k, v.toFixed(1))
             p.foot.setAttribute('cx', p.x.toFixed(1)); p.foot.setAttribute('cy', p.y.toFixed(1))
             p.foot.setAttribute('r', String(r * (p.soon ? .14 : .22)))
-                        p.line.setAttribute('class', p.soon ? 'soon' : ''); p.foot.setAttribute('class', p.soon ? 'soon' : '')
+            p.line.setAttribute('class', p.soon ? 'soon' : ''); p.foot.setAttribute('class', p.soon ? 'soon' : '')
             p.line.style.opacity = p.foot.style.opacity = this.selected ? '0' : ''
         }
         for (const l of this.labels) {

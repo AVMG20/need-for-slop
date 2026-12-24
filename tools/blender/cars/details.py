@@ -159,6 +159,18 @@ class SplitTub:
         super().tub(z, zr, min(w, self.arch_x(1) - self.SINK - self.TYRE - 0.03), yb, yt)
 
 
+class CleanSill:
+    """The turn under the doors runs along real edges in the mesh, so its shadow ends in a line and not in teeth."""
+    SILL_K = (1.15, 1.3)        # rows of the skin that become edges
+
+    def skin_cuts(self):
+        c = super().skin_cuts()
+        if Detail.lod: return c
+        s, (a, b) = self.skin, (float(self.sz(self.skin, z, 1.0)) for z in (self.za[0] + self.ra * 0.9, self.za[1] - self.ra * 0.9))
+        lo, hi = (float(s.V(k)) for k in self.SILL_K)
+        return c + [Cut(np.array([(a, lo), (b, lo), (b, hi), (a, hi)]), step=0.13)]
+
+
 def rpoly3(pts, r=0.09, seg=4):
     """Path with rounded corners in 3D."""
     p = [np.array(q, float) for q in pts]

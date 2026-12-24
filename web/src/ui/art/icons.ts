@@ -49,6 +49,8 @@ const ICONS = {
     jump: p('M3 19h6l8-9') + p('M12.500 6H20v7.500'),
     branch: p('M7 21V3M7 15c0-5 10-3 10-8') + f('m17 2 4 6h-8z'),
     dirt: p('M3 16c3-3 6 3 9 0s6 3 9 0') + f('M5 8h3v3H5zM11 5h3v3h-3zM16.500 9h3v3h-3z'),
+    corner: p('M5 21v-7a7 7 0 0 1 7-7h4') + f('M14.500 1.500 22 7l-7.500 5.500z'),
+    brake: '<circle cx="12" cy="12" r="8.500" fill="none" stroke="currentColor" stroke-width="2.250"/><circle cx="12" cy="12" r="2.600" fill="currentColor"/>' + f('M13.500 1.800A10.500 10.500 0 0 1 22.300 10l-4.600.8A6 6 0 0 0 13 6.500z'),
     climb: f('M2.500 20 10 6l4 7 2.500-4 5 11z'),
     // time of day
     sun: '<circle cx="12" cy="12" r="4.600" fill="currentColor"/>' + p('M12 1.500V5M12 19v3.500M1.500 12H5M19 12h3.500M4.600 4.600 7 7M17 17l2.400 2.400M4.600 19.400 7 17M17 7l2.400-2.400'),

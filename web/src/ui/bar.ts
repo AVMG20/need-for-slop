@@ -24,7 +24,7 @@ export function buildBar(): HTMLElement {
     const prBtn = h('button.w.power', { onclick: () => void go('garage') }, plate)
     const el = h('header.bar',
         h('button.logo', { 'aria-label': 'Need for Slop, to the map', onclick: () => void go('map') }, svg(wordmark())),
-        h('nav', { 'aria-label': 'Main' }, tabs),
+        h('nav', { 'aria-label': 'Main' }, h('span.key.tab-key.k', 'Q'), h('span.key.tab-key.p', 'LB'), tabs, h('span.key.tab-key.k', 'E'), h('span.key.tab-key.p', 'RB')),
         lobbyBtn,
         h('div.wallet',
             boost,

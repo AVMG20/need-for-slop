@@ -15,6 +15,7 @@
 .btn .ico { font-size: 1.05em; }
 .btn:hover:not(:disabled) { background: var(--bg-h, var(--text-2)); }
 .btn:active:not(:disabled) { transform: translateY(.125rem); box-shadow: inset 0 -.0625rem 0 var(--edge-c); transition-duration: .04s; }
+.btn.lg > .ico { transition: transform .2s var(--land); } .btn.lg:hover:not(:disabled) > .ico { transform: translateX(.1875rem) scale(1.08); }
 .btn.hot { --bg: var(--hot); --bg-h: #ff6139; --fg: #fff; --edge-c: var(--hot-3); }
 .btn.soft { --bg: var(--tile); --bg-h: var(--tile-2); --fg: var(--text); --edge-c: rgba(0, 0, 0, .35); }
 .btn.gem { --bg: var(--gem); --bg-h: #3a8bea; --fg: #fff; --edge-c: #134f97; }
@@ -44,6 +45,9 @@
 .pr small { font-size: .62em; font-weight: 700; opacity: .72; }
 .pr.dark { background: var(--tile-2); color: var(--text); }
 
+/* cups: one per level of a map */
+.cups { display: inline-flex; gap: .1875rem; } .cup { width: 1.125rem; height: 1.125rem; }
+
 .cash { display: inline-flex; align-items: center; font-stretch: var(--w-tight); font-weight: 800; line-height: 1; }
 .tag { display: inline-flex; align-items: center; gap: .375em; height: 1.75em; padding: 0 .6em; border-radius: .25rem; background: var(--tile); color: var(--text);
   font-stretch: var(--w-narrow); font-weight: 680; font-size: .9375rem; line-height: 1; white-space: nowrap; }
@@ -52,22 +56,21 @@
 .tag.money { background: var(--money); color: var(--black); }
 .tag.go { background: var(--go-2); color: #fff; }
 
-/* ---------------------------------------------------------------- stat bars: now, and what it becomes */
-.stats { display: grid; gap: .75rem; }
-.stat { display: grid; grid-template-columns: 1fr auto; column-gap: .75rem; row-gap: .3125rem; align-items: baseline; }
+/* ---------------------------------------------------------------- stat bars: a rev counter laid flat, the blocks grow to the right */
+.stats { display: grid; gap: .6875rem; }
+.stat { position: relative; line-height: 1.15; display: grid; grid-template-columns: 1fr auto; column-gap: .75rem; row-gap: .25rem; align-items: baseline; }
 .stat .n { font-stretch: var(--w-narrow); font-weight: 600; }
-.stat .v { font-stretch: var(--w-narrow); font-weight: 720; display: flex; align-items: center; gap: .4em; }
-.stat .v .was { color: var(--dim); font-weight: 560; }
-.stat .v .up { color: var(--go); } .stat .v .down { color: var(--bad); }
-.stat .track { grid-column: 1 / -1; position: relative; height: .5rem; background: var(--tile); border-radius: .125rem; overflow: hidden; }
-.stat .track i { position: absolute; inset: 0 auto 0 0; width: 100%; transform-origin: 0 50%; transition: transform var(--mid) var(--out); }
+.stat .v { font-stretch: var(--w-narrow); font-variant-numeric: tabular-nums; display: flex; align-items: baseline; gap: .5rem; } .stat .v b { font-weight: 740; }
+.stat .by { font-weight: 760; }
+.stat .track { grid-column: 1 / -1; position: relative; height: .9375rem; background: var(--tile-2); overflow: hidden; clip-path: polygon(0 50%, 100% 0, 100% 100%, 0 100%); -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(100% / 28 - .1875rem), transparent 0 calc(100% / 28)); mask: repeating-linear-gradient(90deg, #000 0 calc(100% / 28 - .1875rem), transparent 0 calc(100% / 28)); }
+.stat .track i { position: absolute; inset: 0; transform-origin: 0 50%; transition: transform .38s var(--out); }
 .stat .track .now { background: var(--text); }
 .stat .track .next { background: var(--go); }
 .stat .track .less { background: var(--bad); }
-.stat .track .mark { inset: 0 auto 0 0; width: .1875rem; background: var(--hot); transform: none; transition: left var(--mid) var(--out); }
+.stat .mark { position: absolute; bottom: -.1875rem; width: .1875rem; height: 1.25rem; margin-left: -.09375rem; background: var(--hot); box-shadow: 0 0 0 .09375rem #14181e; transition: left var(--mid) var(--out); }
 
 .pips { display: flex; gap: .1875rem; }
-.pips i { width: .875rem; height: .3125rem; background: var(--tile-2); border-radius: 1px; }
+.pips i { width: .875rem; height: .375rem; background: var(--tile-2); border-radius: 1px; }
 .pips i.on { background: var(--text); }
 .pips i.next { background: var(--hot); }
 
@@ -99,4 +102,6 @@
 
 .key { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75em; padding: 0 .4em; border-radius: .25rem; background: var(--text); box-shadow: inset 0 -.125rem 0 #b9b5ab;
   font-stretch: var(--w-narrow); font-weight: 700; font-size: .9375rem; line-height: 1; color: var(--black); }
+/* .k is the key, .p the button on a gamepad: only the one in your hands shows */
+html:not([data-device='pad']) .key.p, html[data-device='pad'] .key.k { display: none; }
 .empty { color: var(--dim); }

@@ -1,23 +1,25 @@
 // Pieces that describe an event, shared by the event panel and the lobby.
-import type { BestTime, RaceTime, TrackMeta } from '../shared/types'
+import type { BestTime, Quote, RaceTime, TrackMeta } from '../shared/types'
 import { api } from '../net/api'
-import { fill, fmtCash, fmtKm, fmtTime, h, ordSuffix, svg } from './dom'
+import { fill, fmtCash, fmtGap, fmtKm, fmtTime, h, ordSuffix, svg } from './dom'
 import { icon, type IconName } from './art/icons'
-import { poster, trackEmblem } from './art/posters'
+import { cup, medal, poster, trackEmblem } from './art/posters'
 import { routeArt } from './art/route'
 import { features } from './route'
-import { activeCar, carDef, catalog, difficulties, me, trackColor, trackGeo } from './state'
+import { cupName } from './kit'
+import { carThumb } from './stage/thumbs'
+import { carDef, catalog, difficulties, fieldFor, me, trackColor, trackGeo } from './state'
 import { sfx } from './sfx'
 
-/** Poster with the route drawn over it, name and facts. */
+/** The race poster: the place, the route drawn over it, the name in big type and the facts. */
 export function eventHeader(t: TrackMeta, time: RaceTime): HTMLElement {
     const geo = trackGeo(t.id)
     return h('header.ev-head', { class: time, style: { '--track': trackColor(t.id) } },
-        h('div.ev-poster', svg(poster(t.id, time, t.comingSoon))),
+        h('div.ev-poster', svg(poster(t.id, time))),
         t.comingSoon ? null : h('div.ev-route', svg(routeArt(geo, 100, 100, 10, 6))),
-        h('div.ev-name', h('p', h('span.emblem', svg(trackEmblem(t.id))), t.district), h('h2.d2', t.name)))
+        h('div.ev-name', h('p', h('span.emblem', svg(trackEmblem(t.id))), t.district), h('h2.d2', { style: { '--len': String(t.name.length) } }, h('span', t.name)), eventFacts(t)))
 }
-export function eventFacts(t: TrackMeta): HTMLElement {
+function eventFacts(t: TrackMeta): HTMLElement {
     return h('ul.ev-facts',
         h('li', icon(t.type === 'circuit' ? 'circuit' : 'sprint'), t.type === 'circuit' ? `${t.laps} laps of ${fmtKm(t.lengthM)}` : `Sprint, ${fmtKm(t.lengthM)}`),
         features(trackGeo(t.id)).map(f => h('li', icon(f.icon), f.text)))
@@ -27,7 +29,7 @@ export function eventFacts(t: TrackMeta): HTMLElement {
 export function timePicker(time: RaceTime, onPick: (t: RaceTime) => void): { el: HTMLElement, set(t: RaceTime): void } {
     const bonus = Math.round((catalog().rewards.nightBonus - 1) * 100)
     const pick = (id: RaceTime, ic: IconName, name: string, extra: string) => h('button', { class: id, 'data-sfx': 'none', onclick: () => { if (time === id) return; sfx.notch(); onPick(id) } }, icon(ic), h('b', name), h('span', extra))
-    const day = pick('day', 'sun', 'Day', 'No police'), night = pick('night', 'moon', 'Night', `+${bonus}%, maybe police`)
+    const day = pick('day', 'sun', 'Day', 'No police'), night = pick('night', 'moon', 'Night', `+${bonus}% prize, maybe police`)
     const api = {
         el: h('div.picks.times', day, night),
         set(t: RaceTime) {
@@ -39,35 +41,48 @@ export function timePicker(time: RaceTime, onPick: (t: RaceTime) => void): { el:
     return api
 }
 
-/** How strong the rivals are, as one button per difficulty. `quote` fills in what a win pays for each of them. */
-export function powerPicker(t: TrackMeta, value: number, onInput: (v: number) => void, quote?: (power: number) => Promise<number>): { el: HTMLElement, value(): number } {
+/** What the first three win. */
+export function prizes(): { el: HTMLElement, set(q: Quote | null): void } {
+    const cells = [1, 2, 3].map(n => ({ n, b: h('b', '') }))
+    return {
+        el: h('ol.prizes', cells.map(c => h('li', { 'aria-label': `${c.n}${ordSuffix(c.n)} place` }, h('span.prize-medal', svg(medal(c.n))), c.b))),
+        set(q) { cells.forEach(c => { c.b.textContent = q ? fmtCash(q.payouts[c.n - 1]) : '' }) },
+    }
+}
+/** Some of the cars that race at this level. */
+export function lineUp(power: number): HTMLElement {
+    const all = fieldFor(power), step = Math.max(1, all.length / 4), some = Array.from({ length: Math.min(4, all.length) }, (_, i) => all[Math.floor(i * step)])
+    return h('section.line-up', h('h3.ev-label', 'You race against', h('span', `7 rivals around PR ${power}`)),
+        h('div', some.map(c => h('figure', { title: `${c.maker} ${c.name}` }, carThumb({ carId: c.id, visual: c.visual, cosmetics: c.defaultCosmetics }), h('figcaption', c.name)))))
+}
+
+/** How strong the rivals are, as one button per level with the cup it is worth. */
+export function powerPicker(t: TrackMeta, value: number, onInput: (v: number) => void): { el: HTMLElement, value(): number } {
     const levels = difficulties(t), at = (v: number) => levels.reduce((a, b) => Math.abs(b.power - v) < Math.abs(a.power - v) ? b : a)
     let now = at(value)
     const note = h('p.pick-note')
-    const buttons = levels.map(l => {
-        const pays = h('span.pays')
-        void quote?.(l.power).then(n => { pays.textContent = fmtCash(n) }, () => {})
-        return h('button', { 'data-level': l.level, 'data-sfx': 'none', onclick: () => { if (now === l) return; now = l; sfx.notch(); draw(); onInput(l.power) } }, l.beaten ? h('i.done', { title: 'You beat them' }, icon('check')) : null, h('b', l.label), h('span', `PR ${l.power}`), quote ? pays : null)
-    })
+    const buttons = levels.map(l => h('button', { 'data-level': l.level, 'data-sfx': 'none', title: l.beaten ? 'You beat them' : `Win for the ${cupName(l.level)}`, onclick: () => { if (now === l) return; now = l; sfx.notch(); draw(); onInput(l.power) } },
+        h('i.lvl-cup', svg(cup(l.level, l.beaten))), h('b', l.label), h('span', `PR ${l.power}`)))
     const draw = () => { buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(levels[i] === now))); note.textContent = now.note }
     draw()
-    const el = h('section', h('h3.t2.ev-label', 'Rivals', h('span.board-hint', 'Your car: ', h('b', `PR ${activeCar().pr}`))), h('div.picks.power', { class: levels.length > 4 ? 'many' : '' }, buttons), note)
+    const el = h('section', h('div.picks.power', { class: levels.length > 4 ? 'many' : '' }, buttons), note)
     return { el, value: () => now.power }
 }
 
-/** The best players on a track, and yourself when you are further down. */
-export function leaderboard(trackId: string): HTMLElement {
-    const list = h('ol'), box = h('section.board', h('h3.t2.ev-label', 'Top 5', h('span.board-hint')), list), my = me().player.id
+/** The lap board: the best players on a track, how far they are behind the first, and yourself when you are further down. */
+export function leaderboard(trackId: string, rows = 5): HTMLElement {
+    const list = h('ol.sheet'), hint = h('span'), box = h('section.board', h('h3.ev-label', 'Lap board', hint), list), my = me().player.id
     fill(list, h('li.empty', h('span', 'Loading')))
     api.times(trackId).then(times => {
-        const top = times.slice(0, 5), mine = times.find(x => x.playerId === my)
-        const row = (x: BestTime) => h('li', { class: (x.playerId === my ? 'me' : '') + (x.place === 1 ? ' first' : '') },
-            h('b.n', String(x.place)), h('span.who', h('b', x.playerId === my ? 'You' : x.name), h('span.dim', `${carDef(x.car.carId)?.name ?? ''} ${x.pr}`)), h('b.t', fmtTime(x.timeMs)))
-        if (!times.length) { fill(list, h('li.empty', h('span', 'Nobody has set a time yet. Be the first.'))); return }
-        fill(list, top.map(row), mine && mine.place > 5 ? row(mine) : null)
+        const mine = times.find(x => x.playerId === my), first = times[0]?.timeMs ?? 0
+        const row = (x: BestTime) => h('li', { class: x.playerId === my ? 'me' : '' },
+            h('b.n', String(x.place)), h('span.who', h('b', x.playerId === my ? 'You' : x.name), h('span', carDef(x.car.carId)?.name)), h('span.t', x.place === 1 ? fmtTime(x.timeMs) : fmtGap(x.timeMs - first)))
+        if (!times.length) { fill(list, h('li.empty', h('span', 'No times yet. Set the first one.'))); return }
+        const top = times.slice(0, mine && mine.place > rows ? rows - 1 : rows)
+        fill(list, top.map(row), mine && mine.place > rows ? row(mine) : null)
         // what it takes to climb one place
         const above = mine && mine.place > 1 ? times.find(x => x.place === mine.place - 1) : null
-        box.querySelector('.board-hint')!.textContent = above ? `${((mine!.timeMs - above.timeMs) / 1000).toFixed(2)} s behind ${mine!.place - 1}${ordSuffix(mine!.place - 1)}` : mine ? 'You hold the record' : 'Set a time to get on it'
+        hint.textContent = above ? `${((mine!.timeMs - above.timeMs) / 1000).toFixed(2)} s behind ${mine!.place - 1}${ordSuffix(mine!.place - 1)}` : mine ? 'You hold the record' : 'You are not on it yet'
     }, () => fill(list, h('li.empty', h('span', 'Could not load the times.'))))
     return box
 }

@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { createGarage, type GarageSet, type RaceCarModel } from '../../race/cars'
 import { ExhaustFlame } from '../../race/fx/flame'
-import type { Tier } from '../../shared/types'
+import { UPGRADE_SLOTS, type Part, type Tier, type UpgradeSlot } from '../../shared/types'
 import { clamp, damp } from '../dom'
 import { loadCar, type CarModel, type CarSpec } from './car'
 import { PartProp } from './parts3d'
@@ -25,6 +25,7 @@ export class CarView implements View {
     private garage: GarageSet | null = null
     private showroom: Showroom | null = null
     private part: PartProp | null = null
+    private wanted: { slot: UpgradeSlot, part: Pick<Part, 'kind' | 'grade'> } | null = null
     private others: CarModel[] = []
     private sparks = new Sparks()
     private flame: ExhaustFlame | null = null
@@ -46,7 +47,7 @@ export class CarView implements View {
         if (place === 'showroom') { this.set = this.showroom = createShowroom(this.scene); this.scene.add(this.sparks.mesh); this.ready = Promise.resolve(); return }
         this.scene.add((this.part = new PartProp()).group, this.sparks.mesh)
         this.scene.background = new THREE.Color(0xd9d2c2)
-        this.ready = createGarage(stage().pipe.renderer, this.scene).then(set => { this.garage = this.set = set })
+        this.ready = createGarage(stage().pipe.renderer, this.scene).then(set => { this.garage = this.set = set; this.part!.warm(stage().pipe.renderer, this.scene, this.camera) })
     }
 
     /** Put a car on the floor. Resolves when it stands there. */
@@ -71,6 +72,7 @@ export class CarView implements View {
         }
         this.goal = shotFor(this.name, spec.visual)
         this.part?.group.position.set(TROLLEY.x, 0, -spec.visual.length / 2 - TROLLEY.gap)
+        this.layPart()
         if (!opts.quiet) this.enter = 0
         stage().invalidate()
     }
@@ -105,8 +107,12 @@ export class CarView implements View {
         this.touched = -1e9
         if (this.spec) this.goal = shotFor(name, this.spec.visual)
     }
-    /** The part on the trolley: a slot and the level it would get. */
-    showPart(slot: string | null, part?: { kind: string, grade: number }): void { this.part?.show(slot, part?.kind ?? 'stock', part?.grade ?? 0) }
+    /** The part on the trolley, or null for no trolley. Anything that is not an upgrade slot counts as nothing. */
+    showPart(slot: string | null, part?: Pick<Part, 'kind' | 'grade'>): void {
+        this.wanted = part && UPGRADE_SLOTS.includes(slot as UpgradeSlot) ? { slot: slot as UpgradeSlot, part } : null
+        this.layPart()
+    }
+    private layPart(): void { this.part?.show(this.wanted, this.spec && { id: this.spec.carId, body: this.spec.visual.body }) }
     /** The wall of the showroom. */
     brand(maker: string, tier: Tier): void { this.showroom?.brand(maker, tier) }
     /** Start the next entrance from the side, so arriving on the screen is a camera move. */
@@ -141,9 +147,9 @@ export class CarView implements View {
             m.position.y = this.bump > 0 ? -Math.sin(this.bump * 17) * this.bump * this.bump * .035 : 0
         }
         this.set?.update(dt)
-        this.part?.update(dt)
         this.sparks.update(dt)
         const revving = this.rev.update(dt), r = this.rev.rpm01
+        this.part?.update(dt, r)
         if (this.flame && this.model) {
             if (this.rev.bang) { this.flame.bang(1); this.rev.bang = 0 }
             this.flame.update(dt, false, t)

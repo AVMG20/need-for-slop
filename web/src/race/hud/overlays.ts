@@ -84,12 +84,12 @@ export function finishCard(parent: Element, f: FinishInfo, sprint: boolean): voi
     el('b', '', place, String(f.place)); el('i', '', place, suffix(f.place))
     if (f.place <= 3) { const m = el('span', 'medal', place); m.innerHTML = medal(f.place) }
     const side = el('div', 'hud-fin-list', parent), head = el('p', 't1', side, clock(f.timeMs))
-    if (!sprint && f.bestLapMs > 0) el('span', 'dim', head, ` best lap ${clock(f.bestLapMs)}`)
-    const list = el('ol', '', side), first = f.results.find(r => r.place === 1)?.timeMs ?? null
+    if (!sprint && f.bestLapMs > 0) el('span', 'dim', head, `Best lap ${clock(f.bestLapMs)}`)
+    const list = el('ol', 'sheet', side), first = f.results.find(r => r.place === 1)?.timeMs ?? null
     for (const r of [...f.results].sort((a, b) => a.place - b.place)) {
         const li = el('li', r.isPlayer ? 'me' : '', list)
-        el('b', '', li, String(r.place)); el('span', '', li, r.name)
-        el('span', 'dim', li, r.out ? 'Out' : r.timeMs === null ? 'Racing' : first !== null && r.place > 1 ? `+${((r.timeMs - first) / 1000).toFixed(1)}` : clock(r.timeMs))
+        el('b', 'n', li, String(r.place)); el('b', '', li, r.isPlayer ? 'You' : r.name)
+        el('span', 't', li, r.out ? 'Out' : r.timeMs === null ? 'On track' : first !== null && r.place > 1 ? `+${((r.timeMs - first) / 1000).toFixed(2)}` : clock(r.timeMs))
     }
     if (f.pending) el('p', 'dim', side, 'Waiting for the others to finish')
 }

@@ -577,18 +577,32 @@ class Scythe(Lean, Extras, Car):
             ('glass', self.gk([(0.460, ka, 0.03), (0.215, 1.45, 0.05), (0.52, 0.95, 0.06), (0.78, ka, 0.05)]), 0.0),
         ]
 
-    def blade_on_side(self, cls, pts, width, out, part='shell', thick=0.018, n=15):
-        """Crescent that hangs just outside the flank: pts (z, y), its broad side to the viewer."""
+    def blade_on_side(self, cls, pts, width, out, thick=0.018, n=15, seam=None):
+        """Crescent that hangs just outside the flank: pts (z, y), its broad side to the viewer. The part in front of the
+        depth `seam` belongs to the door."""
         n = n if not Detail.lod else 6
         q = curve(np.array(pts, float), n)
         PN = [self.on_side(z, y) for z, y in q]
         f = np.linspace(0, 1, n)
         P = np.array([p for p, _ in PN]) + np.array([1.0, 0, 0]) * (out * np.sin(f * math.pi) ** 0.5)[:, None]
         T = np.gradient(P, axis=0)
-        self.m.add(part, cls, *sickle(P, np.cross(T, [1.0, 0.25, 0]), width * np.sin(f * math.pi * 0.94 + 0.06) ** 0.8, thick), prio=0)
+        A, w = np.cross(T, [1.0, 0.25, 0]), width * np.sin(f * math.pi * 0.94 + 0.06) ** 0.8
+        if seam is None: return self.m.add('shell', cls, *sickle(P, A, w, thick), prio=0)
+        for part, a, b in (('doorR', 0.0, np.interp(seam - self.GAP, P[:, 2], f)), ('shell', np.interp(seam + self.GAP, P[:, 2], f), 1.0)):
+            g = np.concatenate([[a], f[(f > a + 0.02) & (f < b - 0.02)], [b]])
+            at = lambda V: np.stack([np.interp(g, f, V[:, k]) for k in range(3)], 1)
+            Q, B, v = at(P), at(A), np.interp(g, f, w)
+            self.m.add(part, cls, *sickle(Q, B, v, thick), prio=0)
+            # closed where it was cut
+            i, j = (-1, -2) if part == 'doorR' else (0, 1)
+            d = Q[i] - Q[j]; d /= np.linalg.norm(d)
+            e = B[i] - d * (B[i] @ d); e /= np.linalg.norm(e)
+            h = np.cross(d, e)
+            c = Q[i] + np.array([e * (q * v[i]) + h * (t * thick) for q, t in ((-0.5, 0), (-0.22, 0.5), (0.22, 0.5), (0.5, 0), (0.22, -0.5), (-0.22, -0.5))])
+            self.m.add(part, cls, *fix_winding(c, np.tile(d, (6, 1)), [(0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 5)]), prio=0)
 
     def side_details(self):
-        self.blade_on_side('paint', [(-0.10, 0.235), (0.34, 0.262), (0.60, 0.370), (0.735, 0.560), (0.755, 0.790)], 0.130, 0.055, thick=0.030)
+        self.blade_on_side('paint', [(-0.10, 0.235), (0.34, 0.262), (0.60, 0.370), (0.735, 0.560), (0.755, 0.790)], 0.130, 0.055, thick=0.030, seam=0.262)
         self.blade_on_side('carbon', [(-0.98, 0.165), (-0.50, 0.160), (0.30, 0.170), (0.92, 0.215)], 0.050, 0.055, thick=0.014)
 
     def front_details(self):

@@ -1,4 +1,5 @@
-"""blender -b --python build.py -- [car ids...]   Builds the car GLBs into web/src/assets/models/cars."""
+"""blender -b --python build.py -- [car ids...]   Builds the car GLBs into web/src/assets/models/cars. `parts` (or parts:turbo) builds
+the tuning parts into models/parts."""
 import os, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -13,7 +14,7 @@ OUT = os.path.join(HERE, '..', '..', '..', 'web', 'src', 'assets', 'models', 'ca
 def registry():
     import inspect
     cars = {}
-    for mod in ('cars_a', 'cars_b', 'cars_c', 'cars_d'):
+    for mod in ('cars_a', 'cars_b', 'cars_c', 'cars_d', 'cars_e', 'cars_f', 'cars_g'):
         if not os.path.exists(os.path.join(HERE, mod + '.py')): continue
         m = __import__(mod)
         found = [c for _, c in inspect.getmembers(m, inspect.isclass)] + list(getattr(m, 'SOON', []))
@@ -45,7 +46,7 @@ def build(cls, ao=True):
 if __name__ == '__main__':
     args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     if '--list' in args:
-        print('\n'.join('ID ' + n for n in ['wheels', 'traffic', 'garage', *registry()]))
+        print('\n'.join('ID ' + n for n in ['wheels', 'traffic', 'garage', 'parts', *registry()]))
         sys.exit()
     fast = '--fast' in args
     args = [a for a in args if not a.startswith('--')]
@@ -62,6 +63,10 @@ if __name__ == '__main__':
             parts, meta = garage.build_garage()
             size = write_glb(os.path.join(OUT, 'garage.glb'), parts, meta)
             print(f'GARAGE {size/1024:.0f} KB ' + ', '.join(f'{n} {len(v[3])}' for n, v in parts.items()), flush=True)
+            continue
+        if name.split(':')[0] == 'parts':                  # parts, or parts:turbo for one slot
+            import parts
+            parts.build_parts(os.path.join(OUT, '..', 'parts'), name.split(':')[1:])
             continue
         if name == 'traffic':
             import traffic

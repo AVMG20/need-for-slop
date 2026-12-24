@@ -69,7 +69,8 @@ async function joinRace(name: string): Promise<{ setup: RaceSetup, socket: GameS
     await new Promise(r => setTimeout(r, 1500))         // clock pings
     if (wait) {
         s.on('lobby', m => { const l = m.lobby as { players: unknown[], state: string } | null; if (l && l.state === 'open' && l.players.length >= wait) setTimeout(() => s.send({ t: 'lobby.start' }), 800) })
-        s.send({ t: 'lobby.create', trackId: q.get('track') ?? 'harbor-loop', power: 100, time: q.get('time') ?? 'day', ai: Number(q.get('ai') ?? '3') })
+        const trackId = q.get('track') ?? 'harbor-loop', medium = (await api.catalog()).tracks!.find(t => t.id === trackId)!.rounds![0].levels![1].power
+        s.send({ t: 'lobby.create', trackId, power: medium, time: q.get('time') ?? 'day', ai: Number(q.get('ai') ?? '3') })
     } else {
         let joined = false
         s.on('lobbies', m => { const l = (m.lobbies as { id: string, state: string }[]).find(x => x.state === 'open'); if (l && !joined) { joined = true; s.send({ t: 'lobby.join', lobbyId: l.id }) } })

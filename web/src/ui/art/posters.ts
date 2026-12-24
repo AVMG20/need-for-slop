@@ -37,6 +37,9 @@ const DAY: Record<string, Pal> = {
     'pinewood-trail': day('#a4d2cb', '#f3efc8', '#fff6d0', '#9fc9b4', '#5f9a7c', '#1f4b3a', '#35704a', '#7ea552'),
     'runway-rush': day('#6f8fab', '#f1e8cc', '#fff6dc', '#b4c4ca', '#8399a8', '#33475c', '#dfe3e2', '#8da868'),
     'summit-pass': day('#a9cfe8', '#e3eff2', '#ffffff', '#9db6cc', '#6f8bab', '#3f5a6c', '#54806a', '#7f9a6d'),
+    'dust-devil': day('#f2b872', '#fbe0ac', '#fff3d0', '#dba06a', '#c07a4c', '#7d4a35', '#a8643f', '#dcae72'),
+    'container-docks': day('#8fc1d6', '#d3e4e2', '#fff6dc', '#7fa6b5', '#c8553a', '#2f5670', '#e0a13a', '#a9a596'),
+    'observatory-climb': day('#8f86c4', '#f0b79c', '#fff0c8', '#7f78ab', '#4f5a86', '#2b3354', '#4d6a78', '#5f7a62'),
 }
 /** Night keeps a trace of the place's own colour, so tracks still look different in the dark. */
 const NIGHTS: Record<string, Partial<Pal>> = {
@@ -49,7 +52,6 @@ const NIGHTS: Record<string, Partial<Pal>> = {
     'runway-rush': { glow: '#4a4a72', far: '#3a3f68', mid: '#2a3050', near: '#141a2e', ground: '#1f2c38', road: '#10141f' },
     'summit-pass': { glow: '#3a5278', far: '#35507a', mid: '#263d61', near: '#13233a', nearLit: '#1d3448', ground: '#1a2d44' },
 }
-const SOON = day('#cfd3d0', '#dedfd9', '#efede4', '#bcc1bf', '#a5abab', '#868d8f', '#959c9c', '#aeb0a8', '#aab6b8')
 
 const rect = (x: number, y: number, w: number, h: number, f: string) => f === 'none' ? '' : `<path fill="${f}" d="M${x} ${y}h${w}v${h}h${-w}z"/>`
 const path = (d: string, f: string, o = 1) => f === 'none' ? '' : `<path fill="${f}" d="${d}"${o < 1 ? ` opacity="${o}"` : ''}/>`
@@ -133,9 +135,9 @@ const SCENES: Record<string, (p: Pal) => string> = {
     'observatory-climb': p => path('M0 320c120-20 180-140 330-160s200 110 310 150v90H0z', p.mid) + path('M280 164v-26h110v26zM290 138a45 45 0 0 1 90 0z', p.near) + path('M330 96l14-6 14 44h-18z', p.line) + rect(0, 330, 640, 70, p.ground) + road(p, 340, 320, 160, 560),
 }
 
-export function poster(id: string, time: RaceTime, soon = false): string {
+export function poster(id: string, time: RaceTime): string {
     const n = time === 'night'
-    const p = soon ? SOON : n ? { ...NIGHT, ...NIGHTS[id] } : DAY[id] ?? DAY['downtown-dash']
+    const p = n ? { ...NIGHT, ...NIGHTS[id] } : DAY[id] ?? DAY['downtown-dash']
     const r = rand(77)
     const sun = n
         ? `<circle cx="508" cy="70" r="24" fill="${p.sun}"/><circle cx="518" cy="63" r="21" fill="${p.sky}"/>` + Array.from({ length: 26 }, () => `<circle cx="${(r() * 640).toFixed()}" cy="${(r() * 150).toFixed()}" r="${(1 + r()).toFixed(1)}" fill="#dfe6f7" opacity=".7"/>`).join('')
@@ -150,6 +152,16 @@ export function medal(place: number): string {
     const c = MEDALS[place - 1]
     if (!c) return ''
     return `<svg viewBox="0 0 48 64" aria-hidden="true"><path fill="#ff4b1f" d="M8 0h14l6 28H16z"/><path fill="#b32a07" d="M40 0H26l-6 28h12z"/><circle cx="24" cy="42" r="20" fill="${c[1]}"/><circle cx="24" cy="41" r="20" fill="${c[0]}"/><circle cx="24" cy="41" r="15" fill="none" stroke="${c[1]}" stroke-width="2"/><text x="24" y="50" text-anchor="middle" font-size="26" font-weight="800" fill="${c[2]}" style="font-stretch:62%">${place}</text></svg>`
+}
+
+/** The cup for a level, easiest first: bronze, silver, gold and the red one for Brutal. Empty ones are a shadow. */
+export const CUP_NAMES = ['bronze', 'silver', 'gold', 'champion']
+const CUPS = [['#d18a5b', '#9c5a32'], ['#ccd4db', '#8f99a3'], ['#ffc929', '#c98f00'], ['#ff4b1f', '#b32a07']]
+export function cup(level: number, won: boolean): string {
+    const [c, d] = CUPS[Math.min(level, 3)]
+    return `<svg class="cup" viewBox="0 0 24 24" aria-hidden="true">${won
+        ? `<path fill="${d}" d="M2 4h5v3H5c0 2 1 3.600 3 4l-.6 2.800C4 13 2 10 2 7zM22 4h-5v3h2c0 2-1 3.600-3 4l.6 2.800C20 13 22 10 22 7zM10.500 14h3v4h-3zM6.500 18h11v4h-11z"/><path fill="${c}" d="M6 2h12v7a6 6 0 0 1-12 0z"/><path fill="#fff" opacity=".45" d="M8 4h2v6.500A4 4 0 0 1 8 9z"/>`
+        : '<path fill="currentColor" opacity=".24" d="M2 4h4V2h12v2h4v3c0 3-2 6-5 6.700A6 6 0 0 1 13.500 15v3h4v4h-11v-4h4v-3A6 6 0 0 1 7 13.700C4 13 2 10 2 7zm3 3c0 1.400.4 2.500 1.100 3.200V7zm14 0h-1.100v3.200C18.600 9.500 19 8.400 19 7z"/>'}</svg>`
 }
 
 /** Class badge: one, two, three... bars like a rank on a race suit. */

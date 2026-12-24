@@ -11,6 +11,7 @@ button { border: 0; background: none; padding: 0; cursor: pointer; text-align: l
 button:disabled { cursor: default; }
 svg { display: block; }
 i { font-style: normal; }
+[hidden] { display: none !important; }
 ::selection { background: var(--hot); color: #fff; }
 
 #app { position: fixed; inset: 0; }
@@ -30,9 +31,10 @@ body.racing #app { visibility: hidden; }
 .small { font-size: .9375rem; line-height: 1.35; }
 .dim { color: var(--dim); }
 
-/* Focus: always visible for keyboard and gamepad, on any ground. */
+/* Focus: a white frame in an ink edge, so it stands out on vermilion, on dark blocks and on the 3D picture. White things get the hot frame. */
 :focus { outline: none; }
-html[data-input='keys'] :focus { outline: .1875rem solid var(--hot); outline-offset: .1875rem; box-shadow: 0 0 0 .1875rem var(--black); }
+html[data-input='keys'] :focus { outline: .1875rem solid var(--ring, var(--text)); outline-offset: .125rem; box-shadow: 0 0 0 .125rem var(--black), 0 0 0 .4375rem var(--black); z-index: 1; }
+html[data-input='keys'] [aria-pressed=true]:focus, html[data-input='keys'] .place:focus, html[data-input='keys'] .buy-row:focus { --ring: var(--hot); }
 html[data-input='keys'] #stage:focus, html[data-input='keys'] [tabindex='-1']:focus { outline: none; box-shadow: none; }
 
 .scroll { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--tile-2) transparent; }

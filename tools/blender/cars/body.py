@@ -389,6 +389,7 @@ class Car:
     ROOF_CLS = 'paint'
     FRAME = 0.014
     FRAME_CLS = 'trim'
+    GLASS_STEP = 0.085          # longest edge along the windows
 
     def greenhouse(self):
         g, r = self.gh, self.roof
@@ -400,8 +401,8 @@ class Car:
         if d is not None: cuts.append(Cut(d, panel='shell', gap=self.GAP))
         cuts += self.gh_cuts()
         for part, poly, fr in self.windows():
-            if fr and Detail.lod < 2: cuts.append(Cut(offset_poly(g, poly, fr), cls=self.FRAME_CLS))
-            cuts.append(Cut(poly, panel=part, cls='glass', depth=0.006, wall=0.0))
+            if fr and Detail.lod < 2: cuts.append(Cut(offset_poly(g, poly, fr), cls=self.FRAME_CLS, step=self.GLASS_STEP))
+            cuts.append(Cut(poly, panel=part, cls='glass', depth=0.006, wall=0.0, step=self.GLASS_STEP))
         trim_surface(self.m, g, g.bounds(cols, rows), lattice(cols[1:-1], rows[1:-1]), cuts, 'shell', cls=self.PILLAR)
         st = 0.15 if not Detail.lod else 0.45
         xs = np.arange(0, r._x.max(), st); zs = np.arange(r.z0, r.z1, st)
